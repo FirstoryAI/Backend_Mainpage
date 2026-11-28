@@ -327,3 +327,15 @@ DB는 EC2 안 컨테이너라 인스턴스를 잃으면 같이 잃는다. 하루
 ```
 
 인스턴스 밖에 두려면 이 파일을 S3로 올린다(역할에 백업 경로 `PutObject` 추가 필요).
+
+## 동화를 PDF로 뽑기 (내부 확인용)
+
+`deploy/ec2/story-pdf/make.sh`가 동화 한 편(지금 보여 주는 버전)을 표지 → 1~10쪽(그림 + 그 아래 글) → 뒤표지 PDF로 만든다. DB에서 제목·쪽 글·그림 key를 읽고, AI 워커 컨테이너(S3 접근, 서비스 글꼴, Pillow)에서 그림을 받아 합친다. 결과는 버킷의 `exports/story-{동화번호}-{시각}.pdf`에 올리고 10분 동안 열리는 내려받기 주소를 찍는다. 그림에는 글이 없어서(앱은 글을 그림 위에 따로 얹는다) 그림 아래에 글을 넣는다.
+
+```bash
+sudo su - ubuntu
+cd ~/firstory/Backend_Mainpage/deploy/ec2
+bash story-pdf/make.sh 37        # 37 = stories.id
+```
+
+동화 번호는 `SELECT s.id, v.title, s.status FROM stories s JOIN story_versions v ON v.id = s.current_version_id JOIN users u ON u.id = s.user_id WHERE u.email = lower('이메일');`로 찾는다. 회원의 아이 정보와 부모 입력이 들어 있으니 내부 확인용으로만 쓰고 내려받기 주소를 공유하지 않는다. 다 본 PDF는 S3 콘솔에서 `exports/`를 지워도 된다.
