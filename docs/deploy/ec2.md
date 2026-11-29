@@ -202,7 +202,7 @@ Actions는 SSH를 쓰지 않는다. GitHub OIDC로 AWS 역할을 받아 **SSM Ru
     }
     ```
 
-4. 두 저장소의 Actions 변수(Variables, 비밀값 아님): `AWS_DEPLOY_ROLE_ARN`(위 역할 ARN), `EC2_INSTANCE_ID`
+4. 두 저장소의 Actions 변수(Variables, 비밀값 아님): `AWS_DEPLOY_ROLE_ARN`(위 역할 ARN), `EC2_INSTANCE_ID`, `AWS_REGION`(서버 리전, 없으면 `ap-northeast-2`)
 
 - AI 워커를 다시 띄우면 그 순간 돌던 생성은 FAILED가 된다(부모가 다시 시도하면 체크포인트에서 이어 간다). 인터뷰와 미리보기 중인 동화는 볼륨의 체크포인트로 이어 간다. **데모 중에는 다시 배포하지 않는다.**
 - `docker compose down -v`는 볼륨(DB, 체크포인트, 인증서)까지 지운다. 쓰지 않는다.
