@@ -13,7 +13,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.YearMonth;
 
-import static com.firstory.support.Fixtures.NOW;
 import static com.firstory.support.Fixtures.child;
 import static com.firstory.support.Fixtures.user;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,7 +37,8 @@ class ChildRepositoryTest extends RepositoryTest {
 
         Child found = childRepository.findByIdAndUserId(saved.getId(), user.getId()).orElseThrow();
 
-        assertThat(found.getTraits()).containsExactlyInAnyOrder(Trait.SHY, Trait.CURIOUS);
+        // trait_codes에는 Trait 선언 순서로 저장된다
+        assertThat(found.getTraits()).containsExactly(Trait.SHY, Trait.CURIOUS);
         assertThat(found.getInterestCodes()).containsExactly(InterestCode.DINOSAUR);
         assertThat(found.getCustomInterests()).containsExactly("기차");
         assertThat(found.getBirthYm()).isEqualTo(YearMonth.of(2021, 3));
@@ -59,7 +59,7 @@ class ChildRepositoryTest extends RepositoryTest {
         User user = userRepository.save(user());
         Child a = childRepository.save(child(user, "아이 A"));
         Child b = childRepository.save(child(user, "아이 B"));
-        a.delete(NOW);
+        childRepository.delete(a);
         em.flush();
         em.clear();
 

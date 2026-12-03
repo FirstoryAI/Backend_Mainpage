@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 
 import static com.firstory.support.Fixtures.story;
 import static com.firstory.support.Fixtures.user;
@@ -116,18 +115,18 @@ class StoryInputTest {
     }
 
     @Test
-    void 인터뷰를_마치면_확정된_context를_저장한다() {
-        input.finishInterview("요약", "상황 정리", InterviewEndReason.SUFFICIENT, Map.of("parent", Map.of("concern", "걱정")));
+    void 인터뷰를_마치면_요약과_끝난_이유를_저장한다() {
+        input.finishInterview("요약", "상황 정리", InterviewEndReason.SUFFICIENT);
 
         assertThat(input.getInterviewEndReason()).isEqualTo(InterviewEndReason.SUFFICIENT);
-        assertThat(input.getFinalContext()).containsKey("parent");
+        assertThat(input.getInterviewSummary()).isEqualTo("요약");
     }
 
     @Test
     void 상황이_바뀌면_AI가_정리한_상황을_비우고_그대로면_둔다() {
         input.writeSituation(SituationTiming.PAST, SituationCategory.FEAR, null, "처음", List.of(MomentReaction.CRIED),
                 null, List.of(Emotion.SAD));
-        input.finishInterview("요약", " 상황 정리 ", InterviewEndReason.SUFFICIENT, Map.of());
+        input.finishInterview("요약", " 상황 정리 ", InterviewEndReason.SUFFICIENT);
         assertThat(input.getSituationSummary()).isEqualTo("상황 정리");
 
         input.writeSituation(SituationTiming.PAST, SituationCategory.FEAR, null, " 처음 ", List.of(MomentReaction.CRIED),
@@ -141,7 +140,7 @@ class StoryInputTest {
 
     @Test
     void 이전_AI가_상황_정리를_주지_않으면_null() {
-        input.finishInterview("요약", null, InterviewEndReason.SUFFICIENT, Map.of());
+        input.finishInterview("요약", null, InterviewEndReason.SUFFICIENT);
 
         assertThat(input.getSituationSummary()).isNull();
     }

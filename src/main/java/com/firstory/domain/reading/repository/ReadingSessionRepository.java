@@ -11,8 +11,8 @@ import java.util.Optional;
 
 public interface ReadingSessionRepository extends JpaRepository<ReadingSession, Long> {
 
-    // 이어 읽기
-    Optional<ReadingSession> findTopByStoryIdAndCompletedAtIsNullOrderByStartedAtDesc(Long storyId);
+    // 이어 읽기. 시작 시각은 created_at
+    Optional<ReadingSession> findTopByStoryIdAndCompletedAtIsNullOrderByCreatedAtDescIdDesc(Long storyId);
 
     long countByStoryIdAndCompletedAtIsNotNull(Long storyId);
 
@@ -28,5 +28,5 @@ public interface ReadingSessionRepository extends JpaRepository<ReadingSession, 
     Optional<ReadingSession> findOwnedForUpdate(@Param("id") Long id, @Param("userId") Long userId);
 
     // 동화 상세의 마지막 읽은 시각
-    Optional<ReadingSession> findTopByStoryIdOrderByStartedAtDesc(Long storyId);
+    Optional<ReadingSession> findTopByStoryIdOrderByCreatedAtDescIdDesc(Long storyId);
 }

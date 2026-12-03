@@ -1,7 +1,7 @@
 package com.firstory.domain.guide.dto;
 
+import com.firstory.domain.generation.entity.StoryVersion;
 import com.firstory.domain.guide.entity.GuidePrompt;
-import com.firstory.domain.guide.entity.ReadingGuide;
 
 import java.util.List;
 
@@ -36,14 +36,13 @@ public record GuideResponse(Long storyId, String title, BeforeReading beforeRead
     public record AfterReading(String bridgeQuestion, String ifUndecided) {
     }
 
-    public static GuideResponse of(Long storyId, String title, ReadingGuide guide, List<GuidePrompt> prompts) {
-        if (guide == null) {
-            return new GuideResponse(storyId, title, new BeforeReading(null, List.of()), List.of(),
-                    new AfterReading(null, null));
-        }
+    /**
+     * 가이드가 없는 버전(옛 동화)은 칸이 null, tips와 prompts는 빈 목록이라 그대로 빈 값이 된다.
+     */
+    public static GuideResponse of(Long storyId, String title, StoryVersion version, List<GuidePrompt> prompts) {
         return new GuideResponse(storyId, title,
-                new BeforeReading(guide.getBeforeIntent(), List.copyOf(guide.getBeforeTips())),
+                new BeforeReading(version.getBeforeIntent(), List.copyOf(version.getBeforeTips())),
                 prompts.stream().map(Prompt::of).toList(),
-                new AfterReading(guide.getBridgeQuestion(), guide.getIfUndecided()));
+                new AfterReading(version.getBridgeQuestion(), version.getIfUndecided()));
     }
 }

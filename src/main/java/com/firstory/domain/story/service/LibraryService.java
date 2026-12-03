@@ -2,8 +2,6 @@ package com.firstory.domain.story.service;
 
 import com.firstory.domain.credit.service.CreditService;
 import com.firstory.domain.generation.entity.StoryVersion;
-import com.firstory.domain.guide.entity.ReadingGuide;
-import com.firstory.domain.guide.repository.ReadingGuideRepository;
 import com.firstory.domain.reading.entity.ReadingSession;
 import com.firstory.domain.reading.repository.ReadingSessionRepository;
 import com.firstory.domain.story.dto.HomeResponse;
@@ -59,7 +57,6 @@ public class LibraryService {
     private final CreditService creditService;
     private final StoryInputRepository storyInputRepository;
     private final ReadingSessionRepository readingSessionRepository;
-    private final ReadingGuideRepository guideRepository;
     private final UserRepository userRepository;
     private final FirstoryProperties properties;
 
@@ -108,8 +105,8 @@ public class LibraryService {
         Story story = storyRepository.findDetail(storyId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.STORY_NOT_FOUND));
         StoryInput input = storyInputRepository.findById(story.getId()).orElse(null);
-        Instant lastReadAt = readingSessionRepository.findTopByStoryIdOrderByStartedAtDesc(story.getId())
-                .map(ReadingSession::getStartedAt).orElse(null);
+        Instant lastReadAt = readingSessionRepository.findTopByStoryIdOrderByCreatedAtDescIdDesc(story.getId())
+                .map(ReadingSession::getCreatedAt).orElse(null);
         StoryVersion version = story.getCurrentVersion();
         boolean hasVersion = version != null;
         return new StoryDetailResponse(story.getId(), hasVersion ? story.getTitle() : null, story.getStatus(),
@@ -131,11 +128,8 @@ public class LibraryService {
     /**
      * 지금 보여 주는 버전의 가이드 줄거리. 버전이나 줄거리가 없으면 null.
      */
-    private String synopsis(StoryVersion version) {
-        if (version == null) {
-            return null;
-        }
-        return guideRepository.findByVersionId(version.getId()).map(ReadingGuide::getSynopsis).orElse(null);
+    private static String synopsis(StoryVersion version) {
+        return version == null ? null : version.getSynopsis();
     }
 
     private HomeResponse.Counts counts(Long userId) {

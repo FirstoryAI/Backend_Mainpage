@@ -110,7 +110,6 @@ class StoryTest {
 
         assertThat(story.getCurrentVersion()).isSameAs(v2);
         assertThat(story.getTitle()).isEqualTo("제목 v2");
-        assertThat(story.getRegenerateCount()).isZero();
     }
 
     @Test
@@ -118,16 +117,15 @@ class StoryTest {
         Story story = story(user);
         moveToReviewing(story);
 
-        for (int i = 1; i <= 3; i++) {
-            story.requestRegeneration(3);
+        for (int used = 0; used < 3; used++) {
+            story.requestRegeneration(used, 3);
             assertThat(story.getStatus()).isEqualTo(StoryStatus.REQUESTED);
-            assertThat(story.getRegenerateCount()).isEqualTo(i);
             story.changeStatus(StoryStatus.GENERATING_TEXT);
             story.changeStatus(StoryStatus.GENERATING_IMAGES);
             story.changeStatus(StoryStatus.REVIEWING);
         }
 
-        assertThatThrownBy(() -> story.requestRegeneration(3))
+        assertThatThrownBy(() -> story.requestRegeneration(3, 3))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.REGENERATION_LIMIT_REACHED);
         assertThat(story.getStatus()).isEqualTo(StoryStatus.REVIEWING);
@@ -137,35 +135,33 @@ class StoryTest {
     void 확인_중이_아니면_다시_만들기를_할_수_없다() {
         Story story = story(user);
 
-        assertThatThrownBy(() -> story.requestRegeneration(3))
+        assertThatThrownBy(() -> story.requestRegeneration(0, 3))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.INVALID_STATUS_TRANSITION);
     }
 
     @Test
-    void 실패한_동화는_다시_시도할_수_있고_다시_만들기_횟수는_그대로다() {
+    void 실패한_동화는_다시_시도할_수_있다() {
         Story story = story(user);
         moveToReviewing(story);
-        story.requestRegeneration(3);
+        story.requestRegeneration(0, 3);
         story.changeStatus(StoryStatus.FAILED);
 
         story.retry();
 
         assertThat(story.getStatus()).isEqualTo(StoryStatus.REQUESTED);
-        assertThat(story.getRegenerateCount()).isEqualTo(1);
     }
 
     @Test
     void 다시_만들기_한도를_다_써도_실패_재시도는_가능하다() {
         Story story = story(user);
         moveToReviewing(story);
-        story.requestRegeneration(1);
+        story.requestRegeneration(0, 1);
         story.changeStatus(StoryStatus.FAILED);
 
         story.retry();
 
         assertThat(story.getStatus()).isEqualTo(StoryStatus.REQUESTED);
-        assertThat(story.getRegenerateCount()).isEqualTo(1);
     }
 
     @Test

@@ -116,12 +116,12 @@ com.firstory
 ## JPA 규칙 (중요)
 
 - 연관관계는 **단방향 `@ManyToOne(fetch = LAZY)`만** 쓴다. 엔티티에 `@OneToMany` 컬렉션을 두지 않는다. 자식 목록은 Repository에서 조회한다.
-  - 예외: 값 타입 컬렉션 `@ElementCollection`(예: `Child.traits`)은 허용.
+  - 값 목록(예: `Child.traits` → `children.trait_codes`)은 별도 테이블·`@ElementCollection` 대신 jsonb 칸으로 둔다(새 ERD, V22).
 - setter 금지. `@NoArgsConstructor(access = PROTECTED)` + 정적 팩토리 메서드 + 의도가 드러나는 변경 메서드(`confirm()`, `showVersion()` 등)를 쓴다.
 - enum은 `@Enumerated(EnumType.STRING)`.
 - 시간은 `java.time.Instant` ↔ `timestamptz`. 모든 엔티티는 `BaseTimeEntity`(created_at, updated_at)를 상속한다.
 - JSON 컬럼은 `@JdbcTypeCode(SqlTypes.JSON)` + `columnDefinition = "jsonb"`.
-- 소프트 삭제 엔티티(User, Child, Story)는 `deleted_at` + `@SQLRestriction("deleted_at IS NULL")`.
+- 소프트 삭제 엔티티(User, Story)는 `deleted_at` + `@SQLRestriction("deleted_at IS NULL")`. 아이(Child)는 실제 삭제다(V22).
 - `spring.jpa.open-in-view=false`. 지연 로딩은 서비스 트랜잭션 안에서 끝낸다.
 - 다른 사용자의 데이터를 조회하지 않도록 수정·삭제·상세 조회는 항상 `findByIdAndUserId`처럼 소유자 조건을 함께 건다.
 
@@ -129,13 +129,13 @@ com.firstory
 
 - 동화 상태는 반드시 `Story.changeStatus()`로만 바꾼다. 허용된 전이는 `StoryStatus`에 정의되어 있다.
 - 버전은 지우지 않는다. 되돌리기와 앞으로 가기는 `Story.currentVersion`만 바꾼다. 버전 전환은 다시 만들기 횟수에 포함하지 않는다.
-- 다시 만들기(`Story.requestRegeneration`)는 `REVIEWING`에서만 할 수 있고 `regenerateCount`를 1 올린다. 최대 횟수는 `firstory.policy.max-regenerations`(1, 기획 확정). 실패 후 다시 시도(`Story.retry`, `FAILED → REQUESTED`)는 다시 만들기 횟수에 포함하지 않는다. 한도를 다 써도 재시도는 할 수 있다.
-- 위기 신호는 AI가 4단계(`SafetyLevel`: OK, SENSITIVE, REVISE, CRISIS)로 판단하고, 대응은 `SafetyPolicy`(컴포넌트)가 정한다. OK는 진행, SENSITIVE는 분위기 선택(ST-04, tone을 이미 골랐으면 진행), REVISE는 `firstory.policy.safety-revise-limit`(2)번째 전까지 다시 쓰기 안내·그 횟수째에 차단, CRISIS는 1번만에 차단(ST-05). 기록(`SafetyFlag`)은 REVISE, CRISIS만 하고, 횟수와 `occurrenceNo`는 동화 단위·단계별로 센다(`countByStoryIdAndLevel`). 차단 판단에는 REVISE 횟수만 쓴다.
+- 다시 만들기(`Story.requestRegeneration`)는 `REVIEWING`에서만 할 수 있다. 횟수는 저장하지 않고 이 동화의 REGENERATE 실행 수(`GenerationRunRepository.countByStoryIdAndTriggerType`)로 센다(새 ERD, V24에서 `stories.regenerate_count` 삭제). 최대 횟수는 `firstory.policy.max-regenerations`(1, 기획 확정). 실패 후 다시 시도(`Story.retry`, `FAILED → REQUESTED`)는 다시 만들기 횟수에 포함하지 않는다. 한도를 다 써도 재시도는 할 수 있다.
+- 위기 신호는 AI가 4단계(`SafetyLevel`: OK, SENSITIVE, REVISE, CRISIS)로 판단하고, 대응은 `SafetyPolicy`(컴포넌트)가 정한다. OK는 진행, SENSITIVE는 분위기 선택(ST-04, tone을 이미 골랐으면 진행), REVISE는 `firstory.policy.safety-revise-limit`(2)번째 전까지 다시 쓰기 안내·그 횟수째에 차단, CRISIS는 1번만에 차단(ST-05). 기록(`SafetyFlag`)은 REVISE, CRISIS만 하고, 횟수는 저장하지 않고 동화 단위·단계별로 센다(`countByStoryIdAndLevelAndSourceNot(OUTPUT)`, V24에서 `occurrence_no` 삭제, 감지 시각은 `created_at`). 차단 판단에는 REVISE 횟수만 쓴다.
 - 동화 쪽수는 `firstory.story.page-count`(10)다. DB와 엔티티는 쪽 번호 1 이상만 검사하고 상한은 이 설정값으로 본다.
 - 아이 프로필은 "다음에도 이 아이 정보로 만들기"를 체크했을 때만 저장한다. 동화는 항상 `StoryInput.childSnapshot`을 기준으로 만든다.
 - 동화 만들기에서 아이 정보는 `ChildProfileResolver.resolve` 하나로 처리한다(저장 여부 다섯 경우). snapshot은 항상 화면의 최종 입력값으로 만들고 프로필에서 읽지 않는다.
 - 다른 회원의 아이는 403이 아니라 404 `CHILD_NOT_FOUND`로 응답한다(존재 여부를 드러내지 않는다).
-- 아이 프로필 삭제는 `StoryRepository.detachChild`로 동화 연결을 먼저 끊고 소프트 삭제한다. `detachChild`는 영속성 컨텍스트를 비우므로 Child를 다시 읽어서 지운다.
+- 아이 프로필 삭제는 `StoryRepository.detachChild`(native, 지운 동화 포함)로 동화 연결(`stories.child_id`)을 먼저 null로 바꾸고 아이 행을 실제로 지운다(새 ERD, V22). `detachChild`는 영속성 컨텍스트를 비우므로 Child를 다시 읽어서 지운다. 동화 내용은 `child_snapshot`이라 그대로다.
 - 날짜(오늘, 이번 달, 개월 수)는 `ClockConfig.today(clock)`로 서비스 기준 시간대(Asia/Seoul)에서 센다. 시각(Instant)은 UTC 그대로 둔다.
 
 ## AI 입력 규칙
@@ -173,14 +173,14 @@ com.firstory
 - **진행은 `GenerationPoller`가 AI에 묻는다.** `firstory.generation.poll-interval`(5s)마다 RUNNING 실행을 `FOR UPDATE SKIP LOCKED`로 최대 20개 짧게 잡고, 실행마다 트랜잭션 밖에서 `AiClient.status`를 부른다. 저장할 때는 실행을 `findByIdForUpdate`로 다시 잠가 아직 RUNNING일 때만 바꾼다. 그래서 서버가 여러 대여도 같은 실행을 두 번 저장하지 않는다. test 프로필은 `poll-enabled: false`이고 테스트가 `pollOnce()`를 직접 부른다.
   - AI RUNNING: 노드로 단계를 정해(`GenerationStage`, 모르는 노드는 그대로) `run.progress`, 스토리는 1~2단계 GENERATING_TEXT, 3~4단계 GENERATING_IMAGES (`Story.advanceGenerationTo`가 허용된 전이를 차례로 밟는다. 뒤로 가지 않는다)
   - AI REVIEWING: `AiClient.result` → `GenerationResultRecorder`
-  - AI FAILED, 시작 후 `firstory.generation.timeout`(15m) 지남(TIMEOUT): 실행 FAILED, 스토리 FAILED
+  - AI FAILED, 시작(`generation_runs.created_at`, V24에서 `started_at` 삭제) 후 `firstory.generation.timeout`(15m) 지남(TIMEOUT): 실행 FAILED, 스토리 FAILED
   - AI 연결 실패: 아무것도 바꾸지 않고 다음 주기에 다시 (결국 timeout이 처리). 실행 하나의 실패가 다른 실행을 막지 않는다
 - **진행 조회(`GET /generation`)는 DB만 읽는다. AI를 부르지 않는다.**
 - `GenerationResultRecorder`(한 트랜잭션): 파일 key가 모두 `stories/{storyId}/` 아래인지(아니면 INVALID_OUTPUT_PATH), 쪽 수가 `page-count`인지(INVALID_PAGE_COUNT), 결과 위기 신호(아래)를 본 뒤 버전(`parentVersion` = 실행의 기준 버전), 페이지, 가이드(`text` → `question`)를 만들고 실행 SUCCEEDED, 스토리 REVIEWING, 새 버전을 보여준다.
 - 다시 만들기(`regenerate`)는 CHARACTER_STORY, TEXT, IMAGES(`pages`로 쪽 선택, 비면 전체)만. 메모는 300자, 위기 신호를 먼저 검사한다. AI가 실패하면 실행도 횟수도 저장하지 않는다. AI에는 **현재 버전의 checkpointId**를 기준으로 보낸다(되돌린 버전에서 갈라진다).
 - 그림만 다시는 바뀌지 않은 쪽이 이전 실행의 파일 key를 그대로 쓴다. 글 다시 만들기도 AI가 장면이 바뀐 쪽만 새로 그려, 나머지 쪽과 캐릭터 시트는 이전 실행 key다. 파일을 복사하지 않는다.
 - 다시 시도(`retry`, FAILED → REQUESTED)는 마지막 실패 실행과 같은 범위·쪽·기준 버전으로 RETRY 실행을 만든다. 다시 만들기 횟수에 넣지 않는다. 마지막 실패가 결과 위기 신호(`OUTPUT_UNSAFE`)면 AI 그래프는 부모 검토에서 멈춰 있어 `AiClient.retry`가 409이므로 `AiClient.regenerate`를 부른다(범위는 실패한 실행의 것, ALL이면 CHARACTER_STORY, 기준은 그 실행의 기준 버전 checkpointId, 첫 생성이면 null).
-- AI 결과의 가이드는 AI 저장소 `nodes/render.py`의 04-guide.json 그대로(`synopsis`, `before_reading{intent, tips}`, `prompts[{after_page, purpose, text, parent_hint}]`, `after_reading{bridge_question, if_undecided}`). `text` → `guide_prompts.question`, `seq`는 받은 순서대로 1부터, `parent_hint`와 `if_undecided`는 없을 수 있다. `synopsis`(동화 줄거리)는 `reading_guides.synopsis`에 저장하고 동화 상세(`StoryDetailResponse.synopsis`)로 지금 보여 주는 버전의 것을 내린다. 없거나 빈 문자열이면 null.
+- AI 결과의 가이드는 AI 저장소 `nodes/render.py`의 04-guide.json 그대로(`synopsis`, `before_reading{intent, tips}`, `prompts[{after_page, purpose, text, parent_hint}]`, `after_reading{bridge_question, if_undecided}`). `text` → `guide_prompts.question`, `seq`는 받은 순서대로 1부터, `parent_hint`와 `if_undecided`는 없을 수 있다. 가이드 칸(`synopsis`, `before_intent`, `before_tips`, `bridge_question`, `if_undecided`)은 버전에 바로 저장하고(`StoryVersion.writeGuide`, 새 ERD에서 `reading_guides`를 합침, V23) 질문은 `guide_prompts.version_id`로 버전을 가리킨다. 가이드가 없는 버전(옛 동화)은 칸이 null, `before_tips`는 빈 목록. `synopsis`(동화 줄거리)는 `story_versions.synopsis`이고 동화 상세(`StoryDetailResponse.synopsis`)로 지금 보여 주는 버전의 것을 내린다. 없거나 빈 문자열이면 null.
 - 미리보기에서 부모가 옮긴 의성어 조각 자리(#100): `PUT /api/stories/{id}/versions/{versionId}/pages/{pageNo}/sound-word-positions`(REVIEWING만, `ReviewService.moveSoundWord`)가 그 쪽 행의 `sound_word` x·y만 덮어쓴다(`PageSoundWord.withPositions`, DB 변경 없음). 버전마다 쪽 행이 따로라 버전별로 남고, 미리보기·`/book`이 같은 행을 읽어 확정 뒤에도 유지된다. AI가 처음 정한 자리는 남기지 않는다. 다시 만들기 결과를 저장할 때(`GenerationResultRecorder.soundWord`) 기준 버전과 그림 key·글이 같은 쪽은 기준 버전의 자리(옮긴 자리)를 이어받는다.
 - 미리보기에서 부모가 옮긴 줄거리 글 덩어리 자리(#102): `PUT /api/stories/{id}/versions/{versionId}/pages/{pageNo}/text-block-positions`(REVIEWING만, `ReviewService.moveTextBlocks`)가 #100과 같은 방식으로 그 쪽 행의 `text_blocks` x·y(덩어리 왼쪽 위 모서리)만 덮어쓴다(`PageTextBlock.withPositions`, DB 변경 없음). 글·색은 바꾸지 않는다. 덩어리 크기는 저장하지 않아 그림 밖으로 나가는지는 검사하지 않는다(0~100%만, 드래그 범위는 프론트가 막는다). 덩어리가 없는 쪽은 `TEXT_BLOCKS_NOT_FOUND`. 다시 만들기 결과를 저장할 때(`GenerationResultRecorder.keptTextBlocks`) 기준 버전과 그림 key·글이 같고 덩어리 글(가이드 질문 포함)도 같은 쪽은 기준 버전의 자리(옮긴 자리)를 이어받는다.
 - 확정(`approve`)은 Spring이 먼저 저장하고(COMPLETED, confirmedAt) 트랜잭션 밖에서 `AiClient.approve`를 부른다. AI가 실패해도 확정은 유지한다. 동화를 처음부터 잠가 읽는다(`StoryLoader.findEditableForUpdate`).
@@ -227,10 +227,10 @@ com.firstory
 - 홈 `counts.byCategory`는 상황 분류별 개수(`StoryRepository.countByCategory`, `LibraryFilter.ALL` 상태 기준, 분류 8개 모두 키, 없으면 0).
 - **BLOCKED 동화는 서재와 홈 어디에도 보이지 않는다.** 상세(`GET /api/stories/{id}`)에서는 상태 그대로 보여준다(차단 화면 재진입용).
 - **서재·홈 목록은 현재 버전과 아이를 페치 조인한다** (`StoryRepository.findLibrary`). 카드의 상황 분류(`category`, `categoryLabel`)는 Story에서 StoryInput으로 가는 연관이 없어 목록의 동화 id로 한 번에 읽는다(`LibraryService.cards`). 목록 크기와 무관하게 목록 1번 + 개수 1번 + 상황 분류 1번. 카드에 연관 엔티티를 더 쓰면 조인이나 한 번에 읽는 쿼리를 함께 늘린다.
-- 카드의 `title`, `coverUrl`은 버전이 있을 때만. `coverUrl`은 표지 그림 API(`story_versions.cover_key`, AI가 제목을 넣어 그린 정사각형)이고 표지가 없는 버전(이전 버전, 표지 실패)은 캐릭터 시트 그림 API(`StoryImageUrls.coverOrSheet`). 미리보기·상세·읽기도 같다. 미리보기와 함께 읽기(`/book`)는 책 맨 앞·맨 뒤 그림 `frontCoverUrl`, `backCoverUrl`(`story_versions.front_cover_key`, `back_cover_key`, V14, 쪽과 같은 크기)도 주고 없으면 null(`StoryImageUrls.frontCover`, `backCover`). `label`은 `Story.libraryLabel()`, `category`는 `StoryInput.situationCategory`, `categoryLabel`은 `StoryInput.categoryLabel()`(기타면 직접 입력한 분류).
+- 카드의 `title`, `coverUrl`은 버전이 있을 때만. 제목은 현재 버전의 `story_versions.title`(`Story.getTitle()`, V24에서 `stories.title` 삭제)이라 목록은 현재 버전을 페치 조인해야 한다. `coverUrl`은 표지 그림 API(`story_versions.cover_key`, AI가 제목을 넣어 그린 정사각형)이고 표지가 없는 버전(이전 버전, 표지 실패)은 캐릭터 시트 그림 API(`StoryImageUrls.coverOrSheet`). 미리보기·상세·읽기도 같다. 미리보기와 함께 읽기(`/book`)는 책 맨 앞·맨 뒤 그림 `frontCoverUrl`, `backCoverUrl`(`story_versions.front_cover_key`, `back_cover_key`, V14, 쪽과 같은 크기)도 주고 없으면 null(`StoryImageUrls.frontCover`, `backCover`). `label`은 `Story.libraryLabel()`, `category`는 `StoryInput.situationCategory`, `categoryLabel`은 `StoryInput.categoryLabel()`(기타면 직접 입력한 분류).
 - 삭제(`DELETE /api/stories/{id}`)는 생성 중(REQUESTED, GENERATING_TEXT, GENERATING_IMAGES)을 뺀 모든 상태에서. 소프트 삭제라 목록·상세·가이드·읽기·그림 API가 모두 404. 입력 원문과 그림 파일의 실제 파기는 아직 없다(TODO(PM) PRD 36).
 - 가이드는 **REVIEWING·COMPLETED**에서 지금 보여 주는 버전의 것(미리보기에서 동화 설명과 가이드를 보여 주려고). 읽기는 **COMPLETED일 때만**이고 확정된 현재 버전을 쓴다. 아니면 `INVALID_STATUS_TRANSITION`.
-- 읽기 세션: 시작 `201`, 이어 읽기는 가장 최근의 끝나지 않은 세션(없으면 `204`), 쪽 넘김은 1~page-count(`PAGE_OUT_OF_RANGE`), 끝난 세션의 쪽 넘김은 `INVALID_STATUS_TRANSITION`. 끝(complete)은 두 번 불러도 `204`이고 `Story.firstReadCompletedAt`은 처음 한 번만 남는다.
+- 읽기 세션: 시작 시각은 `created_at`(응답 이름은 `startedAt` 그대로, V24에서 `started_at` 삭제). 시작 `201`, 이어 읽기는 가장 최근의 끝나지 않은 세션(없으면 `204`), 쪽 넘김은 1~page-count(`PAGE_OUT_OF_RANGE`), 끝난 세션의 쪽 넘김은 `INVALID_STATUS_TRANSITION`. 끝(complete)은 두 번 불러도 `204`이고 `Story.firstReadCompletedAt`은 처음 한 번만 남는다.
 - **세션 id로 들어오는 API는 세션 → 동화 → 회원까지 확인한다** (`ReadingSessionRepository.findOwnedForUpdate`, 다른 회원이면 404 `READING_SESSION_NOT_FOUND`). 세션 행을 잠가 같은 세션의 동시 요청을 차례로 처리한다.
 - 대화 버튼(`TALKED`, `SKIPPED`)은 그 세션 버전의 가이드 질문일 때만(`GuidePromptRepository.findInVersion`, 아니면 404 `PROMPT_NOT_FOUND`). 같은 질문에 다시 누르면 마지막 값으로 바꾼다(`DialogueAction.change`). North Star(대화 발생)는 TALKED 수로 센다.
 
@@ -244,7 +244,7 @@ com.firstory
 - 차단 응답에는 `helpKind`(CRISIS → `CHILD_SAFETY`, REVISE로 차단 → `PARENTING`)만 준다. **상담 기관 이름과 번호는 백엔드에 넣지 않는다**(프론트가 helpKind로 보여준다).
 - BLOCKED 동화의 모든 변경 요청은 `STORY_BLOCKED`. 나가기(DELETE)와 조회(draft)만 된다. 다시 만들기 메모로 REVIEWING에서도 차단될 수 있다.
 - **막은 주제**(`BlockedTopics`, 설정 `firstory.story.blocked-topics`·`BLOCKED_TOPICS`, 기본 `SEPARATION`, #79): 상황 칸이 막은 주제면 상황 저장·인터뷰 시작·만들기·다시 만들기·다시 시도가 400 `CATEGORY_UNAVAILABLE`. AI 판단의 `topic`(소문자 `aiValue`)이 막은 주제면 CRISIS가 아닌 한 level과 상관없이 `ASK_REVISE`(고정 문구 `SafetyGuard.BLOCKED_TOPIC_REASON`)이고 `SafetyFlag`를 남기지 않는다(횟수 안 셈, 차단 안 됨). 인터뷰 답변은 `answerInterview`가 `blocked_topics`를 보내 AI가 답을 받기 전으로 되돌린다. 완성 본문의 topic이 막은 주제면 SafetyFlag 없이 `OUTPUT_UNSAFE`이고, 첫 생성(기준 버전 없음)이면 쓴 이용권을 되돌린다(입력이 그대로라 다시 시도해도 또 걸리기 쉽다). 비우면 다시 열린다.
-- **결과 위기 신호**(AI 결과의 `safety`가 REVISE, CRISIS): `SafetyFlag`(source OUTPUT)를 감사용으로 남기고 버전을 만들지 않고 실행·스토리 FAILED(`OUTPUT_UNSAFE`). 부모는 다시 시도할 수 있다. **부모의 REVISE 횟수에는 넣지 않는다**(`countByStoryIdAndLevelAndSourceNot(OUTPUT)`). 다만 `occurrenceNo`는 UNIQUE(story, level, occurrence_no)라 OUTPUT까지 포함한 개수로 정한다.
+- **결과 위기 신호**(AI 결과의 `safety`가 REVISE, CRISIS): `SafetyFlag`(source OUTPUT)를 감사용으로 남기고 버전을 만들지 않고 실행·스토리 FAILED(`OUTPUT_UNSAFE`). 부모는 다시 시도할 수 있다. **부모의 REVISE 횟수에는 넣지 않는다**(`countByStoryIdAndLevelAndSourceNot(OUTPUT)`).
 
 ## 인증 규칙
 

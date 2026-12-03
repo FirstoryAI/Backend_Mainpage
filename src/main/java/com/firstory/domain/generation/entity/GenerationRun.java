@@ -21,7 +21,6 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -73,30 +72,11 @@ public class GenerationRun extends BaseTimeEntity {
     @Column(name = "current_node", length = 50)
     private String currentNode;
 
-    @Column(name = "langsmith_trace_id", length = 64)
-    private String langsmithTraceId;
-
-    @Column(name = "input_tokens", nullable = false)
-    private int inputTokens;
-
-    @Column(name = "output_tokens", nullable = false)
-    private int outputTokens;
-
-    @Column(name = "image_count", nullable = false)
-    private int imageCount;
-
     @Column(name = "error_code", length = 100)
     private String errorCode;
 
-    @Column(name = "started_at", nullable = false)
-    private Instant startedAt;
-
-    @Column(name = "finished_at")
-    private Instant finishedAt;
-
     private GenerationRun(Story story, int runNo, RunTrigger triggerType, RegenerateScope scope,
-                          StoryVersion baseVersion, List<Integer> targetPages, String feedback,
-                          String langsmithTraceId, Instant now) {
+                          StoryVersion baseVersion, List<Integer> targetPages, String feedback) {
         this.story = Objects.requireNonNull(story);
         this.runNo = runNo;
         this.triggerType = Objects.requireNonNull(triggerType);
@@ -104,19 +84,17 @@ public class GenerationRun extends BaseTimeEntity {
         this.baseVersion = baseVersion;
         this.targetPages = targetPages == null ? new ArrayList<>() : new ArrayList<>(targetPages);
         this.feedback = feedback;
-        this.langsmithTraceId = langsmithTraceId;
         this.status = RunStatus.RUNNING;
-        this.startedAt = Objects.requireNonNull(now);
     }
 
     /**
+     * 시작 시각은 created_at(15분 시간 초과 기준), 끝난 시각은 updated_at (새 ERD, V24).
+     *
      * @param targetPages 그림만 다시(IMAGES)일 때 다시 그릴 쪽. 다른 범위나 전체면 빈 목록
      */
     public static GenerationRun start(Story story, int runNo, RunTrigger trigger, RegenerateScope scope,
-                                      StoryVersion baseVersion, List<Integer> targetPages, String feedback,
-                                      String langsmithTraceId, Instant now) {
-        return new GenerationRun(story, runNo, trigger, scope, baseVersion, targetPages, feedback,
-                langsmithTraceId, now);
+                                      StoryVersion baseVersion, List<Integer> targetPages, String feedback) {
+        return new GenerationRun(story, runNo, trigger, scope, baseVersion, targetPages, feedback);
     }
 
     public boolean isRunning() {
@@ -127,17 +105,12 @@ public class GenerationRun extends BaseTimeEntity {
         this.currentNode = node;
     }
 
-    public void succeed(int inputTokens, int outputTokens, int imageCount, Instant now) {
+    public void succeed() {
         this.status = RunStatus.SUCCEEDED;
-        this.inputTokens = inputTokens;
-        this.outputTokens = outputTokens;
-        this.imageCount = imageCount;
-        this.finishedAt = now;
     }
 
-    public void fail(String errorCode, Instant now) {
+    public void fail(String errorCode) {
         this.status = RunStatus.FAILED;
         this.errorCode = errorCode;
-        this.finishedAt = now;
     }
 }

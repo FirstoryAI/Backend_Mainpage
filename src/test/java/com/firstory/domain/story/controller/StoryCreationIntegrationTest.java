@@ -89,10 +89,10 @@ class StoryCreationIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.choices").isEmpty());
 
         assertThat(answeredTurns(id)).isEqualTo(3);
+        // AI가 확정한 context는 저장하지 않고 parent 값만 옮긴다
         Map<String, Object> input = jdbc.queryForMap(
-                "SELECT final_context::text AS final_context, message_direction, parent_message, interview_end_reason "
-                        + "FROM story_inputs WHERE story_id = ?", id);
-        assertThat((String) input.get("final_context")).contains("\"message_direction\": \"comfort_first\"");
+                "SELECT message_direction, parent_message, interview_end_reason FROM story_inputs WHERE story_id = ?",
+                id);
         assertThat(input.get("message_direction")).isEqualTo("COMFORT_FIRST");
         assertThat(input.get("parent_message")).isEqualTo("친구에게 먼저 말을 걸어보는 용기를 주고 싶어요");
         assertThat(input.get("interview_end_reason")).isEqualTo("SUFFICIENT");
@@ -595,10 +595,10 @@ class StoryCreationIntegrationTest extends IntegrationTest {
         start(id).andExpect(status().isOk());
         skip(id).andExpect(jsonPath("$.status").value("CONFIRMING"));
 
-        // FakeAiClient는 받은 context에 message_direction만 채워 돌려준다. 그 안에 호칭이 없어야 한다
-        String finalContext = jdbc.queryForObject("SELECT final_context::text FROM story_inputs WHERE story_id = ?",
-                String.class, id);
-        assertThat(finalContext).contains("\"age_months\"").doesNotContain("콩이").doesNotContain("display");
+        // 생성에 보내는 context에 호칭이 없어야 한다
+        parent.post(storyUrl(id) + "/confirm", null).andExpect(status().isAccepted());
+        String context = ai.lastGenerateContext(threadId(id)).toString();
+        assertThat(context).contains("age_months").doesNotContain("콩이").doesNotContain("display");
     }
 
     private long create() throws Exception {

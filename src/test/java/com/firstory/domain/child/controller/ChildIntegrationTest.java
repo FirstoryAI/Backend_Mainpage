@@ -232,7 +232,7 @@ class ChildIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void 삭제하면_목록에서_빠지고_연결된_동화는_남은_채_연결만_끊긴다() throws Exception {
+    void 삭제하면_행이_지워지고_연결된_동화는_남은_채_연결만_끊긴다() throws Exception {
         Long userId = userId(parent);
         long childId = create(PROFILE);
         Long storyId = tx.execute(status -> storyRepository.save(Story.start(
@@ -246,8 +246,8 @@ class ChildIntegrationTest extends IntegrationTest {
         parent.get("/api/children/" + childId).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM stories WHERE id = ?", Integer.class, storyId)).isOne();
         assertThat(jdbc.queryForObject("SELECT child_id FROM stories WHERE id = ?", Long.class, storyId)).isNull();
-        assertThat(jdbc.queryForObject("SELECT deleted_at IS NOT NULL FROM children WHERE id = ?",
-                Boolean.class, childId)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM children WHERE id = ?", Integer.class, childId))
+                .isZero();
     }
 
     @Test

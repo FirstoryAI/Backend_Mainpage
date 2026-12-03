@@ -60,14 +60,14 @@ public class ChildService {
     }
 
     /**
-     * 동화와의 연결을 먼저 끊고 소프트 삭제한다. 동화 내용은 child_snapshot이 있어서 영향이 없다.
+     * 동화와의 연결(stories.child_id)을 먼저 끊고 아이 행을 실제로 지운다. 동화 내용은 child_snapshot이 있어서 영향이 없다.
      */
     @Transactional
     public void delete(Long userId, Long childId) {
         findOwned(userId, childId);
         // detachChild는 영속성 컨텍스트를 비운다. 그 전에 읽은 Child는 준영속이 되므로 다시 읽어서 지운다
         storyRepository.detachChild(childId);
-        findOwned(userId, childId).delete(clock.instant());
+        childRepository.delete(findOwned(userId, childId));
     }
 
     /**

@@ -47,21 +47,20 @@ public class ReadingSession extends BaseTimeEntity {
     @Column(name = "last_page", nullable = false)
     private int lastPage;
 
-    @Column(name = "started_at", nullable = false)
-    private Instant startedAt;
-
     @Column(name = "completed_at")
     private Instant completedAt;
 
-    private ReadingSession(Story story, StoryVersion version, Instant now) {
+    private ReadingSession(Story story, StoryVersion version) {
         this.story = Objects.requireNonNull(story);
         this.version = Objects.requireNonNull(version);
         this.lastPage = 0;
-        this.startedAt = Objects.requireNonNull(now);
     }
 
-    public static ReadingSession start(Story story, StoryVersion version, Instant now) {
-        return new ReadingSession(story, version, now);
+    /**
+     * 시작 시각은 created_at (새 ERD에서 started_at을 지움, V24).
+     */
+    public static ReadingSession start(Story story, StoryVersion version) {
+        return new ReadingSession(story, version);
     }
 
     /**

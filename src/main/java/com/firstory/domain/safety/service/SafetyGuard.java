@@ -21,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionOperations;
 
-import java.time.Clock;
 import java.util.List;
 
 /**
@@ -63,7 +62,6 @@ public class SafetyGuard {
     private final StoryRepository storyRepository;
     private final StoryInputRepository storyInputRepository;
     private final TransactionOperations transactionOperations;
-    private final Clock clock;
 
     /**
      * @param story           ①에서 조회한 동화. 이 상태 그대로여야 기록한다
@@ -130,12 +128,10 @@ public class SafetyGuard {
     private int saveFlag(Story story, SafetySource source, SafetyResult result, InterviewTurn turn) {
         int parentCount = (int) safetyFlagRepository.countByStoryIdAndLevelAndSourceNot(story.getId(), result.level(),
                 SafetySource.OUTPUT) + 1;
-        // 순번은 OUTPUT까지 포함해 센다 (UNIQUE story, level, occurrence_no)
-        int occurrenceNo = (int) safetyFlagRepository.countByStoryIdAndLevel(story.getId(), result.level()) + 1;
         String category = result.category() == null || result.category().isBlank()
                 ? UNKNOWN_CATEGORY : result.category();
-        safetyFlagRepository.save(SafetyFlag.record(story, source, result.level(), turn, category, result.reason(),
-                occurrenceNo, clock.instant()));
+        safetyFlagRepository.save(SafetyFlag.record(story, source, result.level(), turn, category,
+                result.reason()));
         return parentCount;
     }
 }

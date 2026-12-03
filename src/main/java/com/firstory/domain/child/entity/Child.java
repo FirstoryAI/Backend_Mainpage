@@ -6,10 +6,8 @@ import com.firstory.global.entity.BaseTimeEntity;
 import com.firstory.global.entity.CustomText;
 import com.firstory.global.error.BusinessException;
 import com.firstory.global.error.ErrorCode;
-import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
-import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -24,10 +22,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.type.SqlTypes;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
@@ -41,7 +37,6 @@ import java.util.Set;
 @Getter
 @Entity
 @Table(name = "children")
-@SQLRestriction("deleted_at IS NULL")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Child extends BaseTimeEntity {
 
@@ -68,11 +63,10 @@ public class Child extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private Gender gender;
 
-    @ElementCollection(fetch = FetchType.LAZY)
-    @CollectionTable(name = "child_traits", joinColumns = @JoinColumn(name = "child_id"))
-    @Enumerated(EnumType.STRING)
-    @Column(name = "trait_code", nullable = false, length = 30)
-    private Set<Trait> traits = EnumSet.noneOf(Trait.class);
+    // Trait 선언 순서, 중복 없음
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "trait_codes", nullable = false, columnDefinition = "jsonb")
+    private List<Trait> traits = new ArrayList<>();
 
     // traits에 OTHER가 있을 때만 값이 있다
     @Column(name = "custom_trait", length = 20)
@@ -86,9 +80,6 @@ public class Child extends BaseTimeEntity {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "custom_interests", nullable = false, columnDefinition = "jsonb")
     private List<String> customInterests = new ArrayList<>();
-
-    @Column(name = "deleted_at")
-    private Instant deletedAt;
 
     private Child(User user, String displayName, YearMonth birthYm, Gender gender,
                   Collection<Trait> traits, String customTrait, Interests interests) {
@@ -108,7 +99,7 @@ public class Child extends BaseTimeEntity {
     }
 
     /**
-     * 저장된 값과 같은지. 같으면 갱신하지 않아 child_traits 행을 지우고 다시 넣지 않게 한다.
+     * 저장된 값과 같은지. 같으면 갱신하지 않아 updated_at을 바꾸지 않는다.
      */
     public boolean hasProfile(YearMonth birthYm, Gender gender, Collection<Trait> traits, String customTrait,
                               Interests interests) {
@@ -116,7 +107,7 @@ public class Child extends BaseTimeEntity {
         Interests normalized = Interests.normalize(interests.codes(), interests.customs());
         return this.birthYm.equals(birthYm)
                 && this.gender == gender
-                && this.traits.equals(traitSet)
+                && traitSetOf(this.traits).equals(traitSet)
                 && Objects.equals(this.customTrait, customTraitOf(traitSet, customTrait))
                 && this.interestCodes.equals(normalized.codes())
                 && this.customInterests.equals(normalized.customs());
@@ -149,12 +140,6 @@ public class Child extends BaseTimeEntity {
         this.displayName = validateDisplayName(displayName);
     }
 
-    public void delete(Instant now) {
-        if (deletedAt == null) {
-            deletedAt = now;
-        }
-    }
-
     public boolean isOwnedBy(Long userId) {
         return user.getId() != null && user.getId().equals(userId);
     }
@@ -170,9 +155,7 @@ public class Child extends BaseTimeEntity {
         this.customTrait = customTraitOf(traitSet, customTrait);
         this.birthYm = Objects.requireNonNull(birthYm);
         this.gender = Objects.requireNonNull(gender);
-        // 영속 컬렉션은 교체하지 않고 내용만 바꾼다
-        this.traits.clear();
-        this.traits.addAll(traitSet);
+        this.traits = new ArrayList<>(traitSet);
         this.interestCodes = new ArrayList<>(normalized.codes());
         this.customInterests = new ArrayList<>(normalized.customs());
     }

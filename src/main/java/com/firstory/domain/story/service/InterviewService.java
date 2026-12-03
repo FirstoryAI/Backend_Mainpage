@@ -22,7 +22,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -54,7 +53,6 @@ public class InterviewService {
     private final SafetyGuard safetyGuard;
     private final BlockedTopics blockedTopics;
     private final TransactionTemplate transactionTemplate;
-    private final Clock clock;
 
     /**
      * 상황과 아이 정보가 있어야 시작한다. context에 아이 호칭은 없다 (AiContextMapper).
@@ -114,10 +112,7 @@ public class InterviewService {
                     .filter(saved -> !saved.isAnswered())
                     .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION));
             if (answer != null) {
-                answered.answer(answer, clock.instant());
-            }
-            if (reply.contextUpdate() != null) {
-                answered.updateContext(reply.contextUpdate());
+                answered.answer(answer);
             }
             return apply(locked, loader.input(locked), answered.getTurnNo(), reply, outcome);
         });
@@ -137,7 +132,8 @@ public class InterviewService {
     private InterviewResponse apply(Story story, StoryInput input, int lastTurnNo, InterviewReply reply,
                                     SafetyOutcome outcome) {
         if (reply.isConfirm()) {
-            input.finishInterview(reply.summary(), reply.situationSummary(), reply.endReason(), reply.finalContext());
+            // AI가 확정한 context는 저장하지 않고 parent 값만 옮긴다 (새 ERD에서 final_context를 지움, V24)
+            input.finishInterview(reply.summary(), reply.situationSummary(), reply.endReason());
             writeParentFrom(story, input, reply.finalContext());
             story.changeStatus(StoryStatus.CONFIRMING);
             return InterviewResponse.confirm(story.getId(), story.getStatus(), reply.summary(), outcome,
