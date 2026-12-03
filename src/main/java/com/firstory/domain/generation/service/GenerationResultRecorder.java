@@ -4,7 +4,6 @@ import com.firstory.domain.credit.service.CreditService;
 import com.firstory.domain.generation.entity.GenerationRun;
 import com.firstory.domain.generation.entity.StoryFiles;
 import com.firstory.domain.generation.entity.PageSoundWord;
-import com.firstory.domain.generation.entity.PageTextBlock;
 import com.firstory.domain.generation.entity.StoryPage;
 import com.firstory.domain.generation.entity.StoryVersion;
 import com.firstory.domain.generation.repository.GenerationRunRepository;
@@ -171,10 +170,6 @@ public class GenerationResultRecorder {
             } else if (page.audioFailed()) {
                 storyPage.audioFailed();
             }
-            List<PageTextBlock> keptBlocks = keptTextBlocks(page, basePages.get(page.pageNo()));
-            if (keptBlocks != null) {
-                storyPage.moveTextBlocks(keptBlocks);
-            }
             pageRepository.save(storyPage);
         });
     }
@@ -186,31 +181,12 @@ public class GenerationResultRecorder {
      */
     private static PageSoundWord soundWord(AiGenerationResult.Page page, StoryPage basePage) {
         PageSoundWord fresh = page.soundWord();
-        if (!sameImageAndText(page, basePage)) {
+        if (basePage == null || !page.imageDone() || basePage.getImageKey() == null
+                || !basePage.getImageKey().equals(page.imagePath()) || !basePage.getText().equals(page.text())) {
             return fresh;
         }
         PageSoundWord kept = basePage.getSoundWord();
         return kept != null && fresh != null && kept.text().equals(fresh.text()) ? kept : fresh;
-    }
-
-    /**
-     * 기준 버전에서 이어받을 글 덩어리 자리 (#102). 의성어 자리와 같은 규칙: 그림과 글이 그대로인 쪽은 기준 버전의 덩어리
-     * (부모가 미리보기에서 옮긴 자리)를 이어받는다. 덩어리 글(가이드 질문 포함)이 달라졌으면 AI가 새로 정한 자리.
-     *
-     * @return 이어받을 덩어리. 이어받지 않으면 null (AI가 새로 정한 자리 그대로)
-     */
-    private static List<PageTextBlock> keptTextBlocks(AiGenerationResult.Page page, StoryPage basePage) {
-        if (!sameImageAndText(page, basePage)) {
-            return null;
-        }
-        List<PageTextBlock> kept = basePage.getTextBlocks();
-        return PageTextBlock.sameText(kept, page.textBlocks()) ? kept : null;
-    }
-
-    // 다시 만들기에서 그림 key와 쪽 글이 기준 버전과 같은 쪽 (쪽별 그림만 다시의 나머지 쪽)
-    private static boolean sameImageAndText(AiGenerationResult.Page page, StoryPage basePage) {
-        return basePage != null && page.imageDone() && basePage.getImageKey() != null
-                && basePage.getImageKey().equals(page.imagePath()) && basePage.getText().equals(page.text());
     }
 
     private void savePrompts(StoryVersion version, AiGenerationResult.Guide guide) {

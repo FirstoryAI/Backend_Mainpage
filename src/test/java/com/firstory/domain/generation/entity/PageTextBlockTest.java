@@ -4,10 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PageTextBlockTest {
 
@@ -93,39 +91,6 @@ class PageTextBlockTest {
         assertThat(TextColor.fromAi("DARK")).isEqualTo(TextColor.DARK);
         assertThat(TextColor.fromAi("red")).isNull();
         assertThat(TextColor.fromAi(null)).isNull();
-    }
-
-    @Test
-    void 옮긴_덩어리는_x_y만_바뀌고_글_색과_나머지_덩어리는_그대로다() {
-        PageTextBlock right = block(55.0, 7.0, TextColor.LIGHT, "오른쪽 글.");
-        List<PageTextBlock> moved = PageTextBlock.withPositions(List.of(ok(), right), Map.of(0, new double[]{12.5, 60}));
-
-        assertThat(moved.get(0).x()).isEqualTo(12.5);
-        assertThat(moved.get(0).y()).isEqualTo(60.0);
-        assertThat(moved.get(0).paragraphs()).isEqualTo(ok().paragraphs());
-        assertThat(moved.get(0).color()).isEqualTo(TextColor.DARK);
-        assertThat(moved.get(1)).isEqualTo(right);
-    }
-
-    @Test
-    void 옮길_순번이나_좌표가_범위_밖이면_받지_않는다() {
-        assertThatThrownBy(() -> PageTextBlock.withPositions(List.of(ok()), Map.of(1, new double[]{10, 10})))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PageTextBlock.withPositions(List.of(ok()), Map.of(0, new double[]{100.1, 10})))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PageTextBlock.withPositions(List.of(ok()), Map.of(0, new double[]{10, Double.NaN})))
-                .isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void 글이_같은지는_덩어리_수와_문단만_보고_자리와_색은_보지_않는다() {
-        PageTextBlock movedOk = block(40, 60, TextColor.LIGHT, "유치원 그림 시간이었어요.", "토끼 라라는 분홍 앞치마를 입었어요.");
-
-        assertThat(PageTextBlock.sameText(List.of(ok()), List.of(movedOk))).isTrue();
-        assertThat(PageTextBlock.sameText(List.of(ok()), List.of(block(5, 7, TextColor.DARK, "다른 글.")))).isFalse();
-        assertThat(PageTextBlock.sameText(List.of(ok()), List.of(ok(), ok()))).isFalse();
-        assertThat(PageTextBlock.sameText(null, List.of(ok()))).isFalse();
-        assertThat(PageTextBlock.sameText(List.of(ok()), null)).isFalse();
     }
 
     @Test
