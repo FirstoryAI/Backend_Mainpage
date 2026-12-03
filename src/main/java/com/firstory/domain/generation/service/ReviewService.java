@@ -6,9 +6,11 @@ import com.firstory.domain.generation.dto.GenerationStatusResponse;
 import com.firstory.domain.generation.dto.PreviewResponse;
 import com.firstory.domain.generation.dto.RegenerateRequest;
 import com.firstory.domain.generation.dto.SoundWordPositionsRequest;
+import com.firstory.domain.generation.dto.TextBlockPositionsRequest;
 import com.firstory.domain.generation.dto.VersionResponse;
 import com.firstory.domain.generation.entity.GenerationRun;
 import com.firstory.domain.generation.entity.PageSoundWord;
+import com.firstory.domain.generation.entity.PageTextBlock;
 import com.firstory.domain.generation.entity.RegenerateScope;
 import com.firstory.domain.generation.entity.RunStatus;
 import com.firstory.domain.generation.entity.RunTrigger;
@@ -188,14 +190,7 @@ public class ReviewService {
     @Transactional
     public PageSoundWord moveSoundWord(Long userId, Long storyId, Long versionId, int pageNo,
                                        SoundWordPositionsRequest request) {
-        Story story = loader.findEditableForUpdate(userId, storyId, REVIEWING);
-        StoryVersion version = versionRepository.findByIdAndStoryId(versionId, story.getId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.VERSION_NOT_FOUND));
-        if (pageNo < 1 || pageNo > pageCount) {
-            throw new BusinessException(ErrorCode.PAGE_OUT_OF_RANGE);
-        }
-        StoryPage page = pageRepository.findByVersionIdAndPageNo(version.getId(), pageNo)
-                .orElseThrow(() -> new BusinessException(ErrorCode.PAGE_OUT_OF_RANGE));
+        StoryPage page = reviewingPage(userId, storyId, versionId, pageNo);
         PageSoundWord current = page.getSoundWord();
         if (current == null) {
             throw new BusinessException(ErrorCode.SOUND_WORD_NOT_FOUND);
@@ -211,6 +206,47 @@ public class ReviewService {
         PageSoundWord next = current.withPositions(moved);
         page.moveSoundWord(next);
         return next;
+    }
+
+    /**
+     * 미리보기에서 부모가 옮긴 줄거리 글 덩어리 자리를 저장한다 (#102). REVIEWING에서만, 그 버전의 그 쪽에만 남는다.
+     * 의성어 자리(#100)와 같은 방식: 같은 쪽 행의 text_blocks x·y만 덮어써 미리보기·함께 읽기(확정 뒤 포함)에 그대로 나온다.
+     *
+     * @return 옮긴 뒤의 textBlocks
+     */
+    @Transactional
+    public List<PageTextBlock> moveTextBlocks(Long userId, Long storyId, Long versionId, int pageNo,
+                                              TextBlockPositionsRequest request) {
+        StoryPage page = reviewingPage(userId, storyId, versionId, pageNo);
+        List<PageTextBlock> current = page.getTextBlocks();
+        if (current == null || current.isEmpty()) {
+            throw new BusinessException(ErrorCode.TEXT_BLOCKS_NOT_FOUND);
+        }
+        Map<Integer, double[]> moved = new HashMap<>();
+        for (TextBlockPositionsRequest.Block block : request.blocks()) {
+            // 같은 덩어리를 두 번 보냈거나 없는 덩어리 순번이면 받지 않는다
+            if (block.index() >= current.size()
+                    || moved.put(block.index(), new double[]{block.x(), block.y()}) != null) {
+                throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+            }
+        }
+        List<PageTextBlock> next = PageTextBlock.withPositions(current, moved);
+        page.moveTextBlocks(next);
+        return next;
+    }
+
+    /**
+     * 자리 옮기기(#100, #102)가 바꿀 쪽 행. 동화를 잠가 읽어서 같은 때 들어온 확정과 겹치지 않는다.
+     */
+    private StoryPage reviewingPage(Long userId, Long storyId, Long versionId, int pageNo) {
+        Story story = loader.findEditableForUpdate(userId, storyId, REVIEWING);
+        StoryVersion version = versionRepository.findByIdAndStoryId(versionId, story.getId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.VERSION_NOT_FOUND));
+        if (pageNo < 1 || pageNo > pageCount) {
+            throw new BusinessException(ErrorCode.PAGE_OUT_OF_RANGE);
+        }
+        return pageRepository.findByVersionIdAndPageNo(version.getId(), pageNo)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PAGE_OUT_OF_RANGE));
     }
 
     /**

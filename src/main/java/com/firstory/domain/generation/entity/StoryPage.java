@@ -116,6 +116,14 @@ public class StoryPage extends BaseTimeEntity {
         this.soundWord = Objects.requireNonNull(moved);
     }
 
+    /**
+     * 글 덩어리 자리를 바꾼다: 미리보기에서 부모가 옮긴 자리(#102), 다시 만들기에서 기준 버전의 옮긴 자리 이어받기.
+     * 이 버전의 쪽에만 남는다.
+     */
+    public void moveTextBlocks(List<PageTextBlock> moved) {
+        this.textBlocks = List.copyOf(moved);
+    }
+
     public void imageDone(String imageKey) {
         this.imageKey = Objects.requireNonNull(imageKey);
         this.imageStatus = ImageStatus.DONE;
