@@ -20,11 +20,11 @@ class FlywayMigrationTest extends IntegrationTest {
     DataSource dataSource;
 
     @Test
-    void V1부터_V18까지_순서로_모두_성공한다() {
+    void 모든_마이그레이션이_순서로_모두_성공한다() {
         assertThat(jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
                 String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                "17", "18", "19", "20", "21");
+                "17", "18", "19", "20", "21", "22");
         assertThat(jdbc.queryForObject("SELECT bool_and(success) FROM flyway_schema_history", Boolean.class))
                 .isTrue();
     }
@@ -203,6 +203,63 @@ class FlywayMigrationTest extends IntegrationTest {
         assertThat(columns("story_pages")).contains("audio_key", "audio_status");
         assertThat(columnInfo("story_pages", "audio_key", "is_nullable")).isEqualTo("YES");
         assertThat(columnInfo("story_pages", "audio_status", "is_nullable")).isEqualTo("YES");
+    }
+
+    @Test
+    void V22_성향은_children_trait_codes이고_아이에_deleted_at이_없다() {
+        assertThat(columns("children")).contains("trait_codes").doesNotContain("deleted_at");
+        assertThat(columns("child_traits")).isEmpty();
+        assertThat(columnInfo("children", "trait_codes", "data_type || ':' || is_nullable || ':' || column_default"))
+                .isEqualTo("jsonb:NO:'[]'::jsonb");
+        assertThat(indexCount("ix_children_user")).isOne();
+    }
+
+    @Test
+    void V22_성향을_선언_순서로_옮기고_소프트_삭제된_아이는_동화_연결을_끊고_지운다() {
+        String schema = "v22_check";
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("21").load().migrate();
+        try {
+            long user = jdbc.queryForObject("INSERT INTO " + schema + ".users (email, created_at, updated_at) "
+                    + "VALUES ('p@example.com', now(), now()) RETURNING id", Long.class);
+            long withTraits = insertChild(schema, user, false);
+            long noTraits = insertChild(schema, user, false);
+            long deleted = insertChild(schema, user, true);
+            for (String trait : List.of("OTHER", "SHY", "SENSITIVE")) {
+                jdbc.update("INSERT INTO " + schema + ".child_traits (child_id, trait_code) VALUES (?, ?)",
+                        withTraits, trait);
+            }
+            jdbc.update("INSERT INTO " + schema + ".child_traits (child_id, trait_code) VALUES (?, 'SHY')", deleted);
+            long liveStory = insertStory(schema, user, deleted, false);
+            long deletedStory = insertStory(schema, user, deleted, true);
+            long keptStory = insertStory(schema, user, withTraits, false);
+
+            Flyway.configure().dataSource(dataSource).schemas(schema).load().migrate();
+
+            assertThat(jdbc.queryForObject("SELECT trait_codes::text FROM " + schema + ".children WHERE id = ?",
+                    String.class, withTraits)).isEqualTo("[\"SENSITIVE\", \"SHY\", \"OTHER\"]");
+            assertThat(jdbc.queryForObject("SELECT trait_codes::text FROM " + schema + ".children WHERE id = ?",
+                    String.class, noTraits)).isEqualTo("[]");
+            assertThat(jdbc.queryForList("SELECT id FROM " + schema + ".children ORDER BY id", Long.class))
+                    .containsExactly(withTraits, noTraits);
+            assertThat(jdbc.queryForList("SELECT child_id FROM " + schema + ".stories WHERE id IN (?, ?)",
+                    Long.class, liveStory, deletedStory)).containsOnlyNulls().hasSize(2);
+            assertThat(jdbc.queryForObject("SELECT child_id FROM " + schema + ".stories WHERE id = ?",
+                    Long.class, keptStory)).isEqualTo(withTraits);
+        } finally {
+            jdbc.execute("DROP SCHEMA " + schema + " CASCADE");
+        }
+    }
+
+    private long insertChild(String schema, long userId, boolean deleted) {
+        return jdbc.queryForObject("INSERT INTO " + schema + ".children (user_id, display_name, birth_ym, gender, "
+                + "deleted_at, created_at, updated_at) VALUES (?, '아이', '2021-03', 'FEMALE', "
+                + (deleted ? "now()" : "NULL") + ", now(), now()) RETURNING id", Long.class, userId);
+    }
+
+    private long insertStory(String schema, long userId, Long childId, boolean deleted) {
+        return jdbc.queryForObject("INSERT INTO " + schema + ".stories (user_id, child_id, thread_id, status, "
+                + "deleted_at, created_at, updated_at) VALUES (?, ?, gen_random_uuid()::text, 'DRAFT', "
+                + (deleted ? "now()" : "NULL") + ", now(), now()) RETURNING id", Long.class, userId, childId);
     }
 
     private List<String> columns(String table) {

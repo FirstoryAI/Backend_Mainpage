@@ -116,12 +116,12 @@ com.firstory
 ## JPA 규칙 (중요)
 
 - 연관관계는 **단방향 `@ManyToOne(fetch = LAZY)`만** 쓴다. 엔티티에 `@OneToMany` 컬렉션을 두지 않는다. 자식 목록은 Repository에서 조회한다.
-  - 예외: 값 타입 컬렉션 `@ElementCollection`(예: `Child.traits`)은 허용.
+  - 값 목록(예: `Child.traits` → `children.trait_codes`)은 별도 테이블·`@ElementCollection` 대신 jsonb 칸으로 둔다(새 ERD, V22).
 - setter 금지. `@NoArgsConstructor(access = PROTECTED)` + 정적 팩토리 메서드 + 의도가 드러나는 변경 메서드(`confirm()`, `showVersion()` 등)를 쓴다.
 - enum은 `@Enumerated(EnumType.STRING)`.
 - 시간은 `java.time.Instant` ↔ `timestamptz`. 모든 엔티티는 `BaseTimeEntity`(created_at, updated_at)를 상속한다.
 - JSON 컬럼은 `@JdbcTypeCode(SqlTypes.JSON)` + `columnDefinition = "jsonb"`.
-- 소프트 삭제 엔티티(User, Child, Story)는 `deleted_at` + `@SQLRestriction("deleted_at IS NULL")`.
+- 소프트 삭제 엔티티(User, Story)는 `deleted_at` + `@SQLRestriction("deleted_at IS NULL")`. 아이(Child)는 실제 삭제다(V22).
 - `spring.jpa.open-in-view=false`. 지연 로딩은 서비스 트랜잭션 안에서 끝낸다.
 - 다른 사용자의 데이터를 조회하지 않도록 수정·삭제·상세 조회는 항상 `findByIdAndUserId`처럼 소유자 조건을 함께 건다.
 
@@ -135,7 +135,7 @@ com.firstory
 - 아이 프로필은 "다음에도 이 아이 정보로 만들기"를 체크했을 때만 저장한다. 동화는 항상 `StoryInput.childSnapshot`을 기준으로 만든다.
 - 동화 만들기에서 아이 정보는 `ChildProfileResolver.resolve` 하나로 처리한다(저장 여부 다섯 경우). snapshot은 항상 화면의 최종 입력값으로 만들고 프로필에서 읽지 않는다.
 - 다른 회원의 아이는 403이 아니라 404 `CHILD_NOT_FOUND`로 응답한다(존재 여부를 드러내지 않는다).
-- 아이 프로필 삭제는 `StoryRepository.detachChild`로 동화 연결을 먼저 끊고 소프트 삭제한다. `detachChild`는 영속성 컨텍스트를 비우므로 Child를 다시 읽어서 지운다.
+- 아이 프로필 삭제는 `StoryRepository.detachChild`(native, 지운 동화 포함)로 동화 연결(`stories.child_id`)을 먼저 null로 바꾸고 아이 행을 실제로 지운다(새 ERD, V22). `detachChild`는 영속성 컨텍스트를 비우므로 Child를 다시 읽어서 지운다. 동화 내용은 `child_snapshot`이라 그대로다.
 - 날짜(오늘, 이번 달, 개월 수)는 `ClockConfig.today(clock)`로 서비스 기준 시간대(Asia/Seoul)에서 센다. 시각(Instant)은 UTC 그대로 둔다.
 
 ## AI 입력 규칙

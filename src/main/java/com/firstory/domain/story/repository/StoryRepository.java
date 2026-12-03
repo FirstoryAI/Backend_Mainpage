@@ -108,10 +108,10 @@ public interface StoryRepository extends JpaRepository<Story, Long> {
     Optional<Story> findDetail(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
-     * 아이 프로필 삭제 전에 서비스에서 먼저 호출한다.
-     * 삭제된 Child는 @SQLRestriction 때문에 지연 로딩하면 예외가 나므로 연결을 끊어 둔다.
+     * 아이 프로필을 지우기 전에 서비스에서 먼저 호출한다. 아이 행을 실제로 지우므로 FK가 걸리지 않게 연결을 끊는다.
+     * 지운 동화(deleted_at)도 아이를 가리키고 있을 수 있어 Story의 deleted_at 제한이 붙지 않는 native로 바꾼다.
      */
     @Modifying(clearAutomatically = true)
-    @Query("update Story s set s.child = null where s.child.id = :childId")
+    @Query(value = "UPDATE stories SET child_id = NULL WHERE child_id = :childId", nativeQuery = true)
     int detachChild(@Param("childId") Long childId);
 }
