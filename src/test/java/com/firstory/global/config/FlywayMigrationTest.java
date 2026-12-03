@@ -24,7 +24,7 @@ class FlywayMigrationTest extends IntegrationTest {
         assertThat(jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
                 String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                "17", "18", "19", "20", "21", "22");
+                "17", "18", "19", "20", "21", "22", "23");
         assertThat(jdbc.queryForObject("SELECT bool_and(success) FROM flyway_schema_history", Boolean.class))
                 .isTrue();
     }
@@ -56,8 +56,8 @@ class FlywayMigrationTest extends IntegrationTest {
     }
 
     @Test
-    void V7_가이드에_줄거리_컬럼이_있다() {
-        assertThat(columns("reading_guides")).contains("synopsis");
+    void V7_가이드에_줄거리_컬럼이_있다_V23부터_버전에() {
+        assertThat(columns("story_versions")).contains("synopsis");
     }
 
     @Test
@@ -248,6 +248,80 @@ class FlywayMigrationTest extends IntegrationTest {
         } finally {
             jdbc.execute("DROP SCHEMA " + schema + " CASCADE");
         }
+    }
+
+    @Test
+    void V23_가이드_칸은_버전에_있고_대화_질문은_버전을_가리킨다() {
+        assertThat(columns("reading_guides")).isEmpty();
+        assertThat(columns("story_versions")).contains("synopsis", "before_intent", "before_tips", "bridge_question",
+                "if_undecided");
+        assertThat(columnInfo("story_versions", "before_tips", "data_type || ':' || is_nullable || ':' || column_default"))
+                .isEqualTo("jsonb:NO:'[]'::jsonb");
+        assertThat(columns("guide_prompts")).contains("version_id").doesNotContain("guide_id");
+        assertThat(jdbc.queryForList("""
+                SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conrelid = 'public.guide_prompts'::regclass AND contype IN ('u', 'f') ORDER BY contype, conname""",
+                String.class)).containsExactly("FOREIGN KEY (version_id) REFERENCES story_versions(id)",
+                "UNIQUE (version_id, seq)");
+    }
+
+    @Test
+    void V23_가이드를_버전으로_옮기고_가이드_없는_버전은_비워_두고_겹친_가이드는_최근_것과_질문_순서를_다시_매긴다() {
+        String schema = "v23_check";
+        Flyway.configure().dataSource(dataSource).schemas(schema).target("22").load().migrate();
+        try {
+            long user = jdbc.queryForObject("INSERT INTO " + schema + ".users (email, created_at, updated_at) "
+                    + "VALUES ('p@example.com', now(), now()) RETURNING id", Long.class);
+            long story = insertStory(schema, user, null, false);
+            long withGuide = insertVersion(schema, story, 1);
+            long noGuide = insertVersion(schema, story, 2);
+            long twoGuides = insertVersion(schema, story, 3);
+            long guide = insertGuide(schema, withGuide, "줄거리", "[\"팁1\", \"팁2\"]");
+            long prompt1 = insertPrompt(schema, guide, 1, 4);
+            long prompt2 = insertPrompt(schema, guide, 2, 8);
+            // 손 SQL로 한 버전에 가이드가 둘 생긴 경우
+            jdbc.execute("ALTER TABLE " + schema + ".reading_guides DROP CONSTRAINT reading_guides_version_id_key");
+            long oldGuide = insertGuide(schema, twoGuides, "옛 줄거리", "[]");
+            long newGuide = insertGuide(schema, twoGuides, "새 줄거리", "[\"새 팁\"]");
+            long old1 = insertPrompt(schema, oldGuide, 1, 3);
+            long new1 = insertPrompt(schema, newGuide, 1, 5);
+            long new2 = insertPrompt(schema, newGuide, 2, 9);
+
+            Flyway.configure().dataSource(dataSource).schemas(schema).load().migrate();
+
+            assertThat(jdbc.queryForList("SELECT coalesce(synopsis, '-') || '|' || before_tips::text || '|' "
+                    + "|| coalesce(before_intent, '-') FROM " + schema + ".story_versions ORDER BY version_no",
+                    String.class)).containsExactly("줄거리|[\"팁1\", \"팁2\"]|의도", "-|[]|-",
+                    "새 줄거리|[\"새 팁\"]|의도");
+            assertThat(jdbc.queryForList("SELECT id || ':' || version_id || ':' || seq FROM " + schema
+                    + ".guide_prompts ORDER BY version_id, seq", String.class)).containsExactly(
+                    prompt1 + ":" + withGuide + ":1", prompt2 + ":" + withGuide + ":2",
+                    old1 + ":" + twoGuides + ":1", new1 + ":" + twoGuides + ":2", new2 + ":" + twoGuides + ":3");
+            assertThat(noGuide).isPositive();
+        } finally {
+            jdbc.execute("DROP SCHEMA " + schema + " CASCADE");
+        }
+    }
+
+    private long insertVersion(String schema, long storyId, int no) {
+        long run = jdbc.queryForObject("INSERT INTO " + schema + ".generation_runs (story_id, run_no, trigger_type, "
+                + "scope, status, started_at, created_at, updated_at) VALUES (?, ?, 'INITIAL', 'ALL', 'SUCCEEDED', "
+                + "now(), now(), now()) RETURNING id", Long.class, storyId, no);
+        return jdbc.queryForObject("INSERT INTO " + schema + ".story_versions (story_id, run_id, version_no, title, "
+                + "created_at, updated_at) VALUES (?, ?, ?, '제목', now(), now()) RETURNING id", Long.class,
+                storyId, run, no);
+    }
+
+    private long insertGuide(String schema, long versionId, String synopsis, String tips) {
+        return jdbc.queryForObject("INSERT INTO " + schema + ".reading_guides (version_id, synopsis, before_intent, "
+                + "before_tips, bridge_question, created_at, updated_at) VALUES (?, ?, '의도', ?::jsonb, '다리', "
+                + "now(), now()) RETURNING id", Long.class, versionId, synopsis, tips);
+    }
+
+    private long insertPrompt(String schema, long guideId, int seq, int afterPage) {
+        return jdbc.queryForObject("INSERT INTO " + schema + ".guide_prompts (guide_id, seq, after_page, question, "
+                + "created_at, updated_at) VALUES (?, ?, ?, '질문', now(), now()) RETURNING id", Long.class,
+                guideId, seq, afterPage);
     }
 
     private long insertChild(String schema, long userId, boolean deleted) {

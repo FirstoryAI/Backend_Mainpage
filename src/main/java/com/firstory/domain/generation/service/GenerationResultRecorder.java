@@ -11,9 +11,7 @@ import com.firstory.domain.generation.repository.GenerationRunRepository;
 import com.firstory.domain.generation.repository.StoryPageRepository;
 import com.firstory.domain.generation.repository.StoryVersionRepository;
 import com.firstory.domain.guide.entity.GuidePrompt;
-import com.firstory.domain.guide.entity.ReadingGuide;
 import com.firstory.domain.guide.repository.GuidePromptRepository;
-import com.firstory.domain.guide.repository.ReadingGuideRepository;
 import com.firstory.domain.safety.entity.SafetyFlag;
 import com.firstory.domain.safety.entity.SafetySource;
 import com.firstory.domain.safety.repository.SafetyFlagRepository;
@@ -70,7 +68,6 @@ public class GenerationResultRecorder {
     private final GenerationRunRepository runRepository;
     private final StoryVersionRepository versionRepository;
     private final StoryPageRepository pageRepository;
-    private final ReadingGuideRepository guideRepository;
     private final GuidePromptRepository promptRepository;
     private final SafetyFlagRepository safetyFlagRepository;
     private final BlockedTopics blockedTopics;
@@ -79,14 +76,12 @@ public class GenerationResultRecorder {
     private final int pageCount;
 
     public GenerationResultRecorder(GenerationRunRepository runRepository, StoryVersionRepository versionRepository,
-                                    StoryPageRepository pageRepository, ReadingGuideRepository guideRepository,
-                                    GuidePromptRepository promptRepository, SafetyFlagRepository safetyFlagRepository,
+                                    StoryPageRepository pageRepository, GuidePromptRepository promptRepository, SafetyFlagRepository safetyFlagRepository,
                                     BlockedTopics blockedTopics, CreditService creditService, Clock clock,
                                     FirstoryProperties properties) {
         this.runRepository = runRepository;
         this.versionRepository = versionRepository;
         this.pageRepository = pageRepository;
-        this.guideRepository = guideRepository;
         this.promptRepository = promptRepository;
         this.safetyFlagRepository = safetyFlagRepository;
         this.blockedTopics = blockedTopics;
@@ -129,11 +124,17 @@ public class GenerationResultRecorder {
 
         int versionNo = versionRepository.findTopByStoryIdOrderByVersionNoDesc(storyId)
                 .map(StoryVersion::getVersionNo).orElse(0) + 1;
-        StoryVersion version = versionRepository.save(StoryVersion.create(story, run, versionNo, run.getBaseVersion(),
+        StoryVersion version = StoryVersion.create(story, run, versionNo, run.getBaseVersion(),
                 title(result.title()), result.checkpointId(), result.design(), characterSheetKey(result),
-                result.coverPath(), result.frontCoverPath(), result.backCoverPath()));
+                result.coverPath(), result.frontCoverPath(), result.backCoverPath());
+        AiGenerationResult.Guide guide = result.guide();
+        if (guide != null) {
+            version.writeGuide(guide.synopsis(), guide.beforeIntent(), guide.beforeTips(), guide.bridgeQuestion(),
+                    guide.ifUndecided());
+        }
+        versionRepository.save(version);
         savePages(version, run.getBaseVersion(), result.pages());
-        saveGuide(version, result.guide());
+        savePrompts(version, guide);
 
         AiGenerationResult.Cost cost = result.cost();
         run.succeed(cost.inputTokens(), cost.outputTokens(), cost.imageCount(), clock.instant());
@@ -218,12 +219,10 @@ public class GenerationResultRecorder {
                 && basePage.getImageKey().equals(page.imagePath()) && basePage.getText().equals(page.text());
     }
 
-    private void saveGuide(StoryVersion version, AiGenerationResult.Guide guide) {
+    private void savePrompts(StoryVersion version, AiGenerationResult.Guide guide) {
         if (guide == null) {
             return;
         }
-        ReadingGuide readingGuide = guideRepository.save(ReadingGuide.create(version, guide.synopsis(),
-                guide.beforeIntent(), guide.beforeTips(), guide.bridgeQuestion(), guide.ifUndecided()));
         List<AiGenerationResult.Prompt> prompts = guide.prompts().stream()
                 .filter(prompt -> prompt.afterPage() >= 1 && prompt.afterPage() <= pageCount)
                 .toList();
@@ -232,7 +231,7 @@ public class GenerationResultRecorder {
         }
         for (int i = 0; i < prompts.size(); i++) {
             AiGenerationResult.Prompt prompt = prompts.get(i);
-            promptRepository.save(GuidePrompt.create(readingGuide, i + 1, prompt.afterPage(), prompt.text(),
+            promptRepository.save(GuidePrompt.create(version, i + 1, prompt.afterPage(), prompt.text(),
                     prompt.purpose(), prompt.parentHint(), prompt.sceneNote()));
         }
     }

@@ -1,5 +1,6 @@
 package com.firstory.domain.guide.entity;
 
+import com.firstory.domain.generation.entity.StoryVersion;
 import com.firstory.global.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,13 +19,13 @@ import lombok.NoArgsConstructor;
 import java.util.Objects;
 
 /**
- * 읽는 중간에 보여 주는 대화 질문.
+ * 읽는 중간에 보여 주는 대화 질문. 버전마다 seq 순서 (가이드의 나머지 칸은 StoryVersion).
  * AI 결과(04-guide.json)에서는 질문 본문 필드명이 text다. 매핑은 DTO에서 한다.
  */
 @Getter
 @Entity
 @Table(name = "guide_prompts",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"guide_id", "seq"}))
+        uniqueConstraints = @UniqueConstraint(columnNames = {"version_id", "seq"}))
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class GuidePrompt extends BaseTimeEntity {
 
@@ -33,8 +34,8 @@ public class GuidePrompt extends BaseTimeEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "guide_id", nullable = false)
-    private ReadingGuide guide;
+    @JoinColumn(name = "version_id", nullable = false)
+    private StoryVersion version;
 
     @Column(nullable = false)
     private int seq;
@@ -54,12 +55,12 @@ public class GuidePrompt extends BaseTimeEntity {
     @Column(name = "scene_note", columnDefinition = "text")
     private String sceneNote;
 
-    private GuidePrompt(ReadingGuide guide, int seq, int afterPage, String question, String purpose,
+    private GuidePrompt(StoryVersion version, int seq, int afterPage, String question, String purpose,
                         String parentHint, String sceneNote) {
         if (afterPage < 1) {
             throw new IllegalArgumentException("질문 위치는 1쪽 이상이어야 해요: " + afterPage);
         }
-        this.guide = Objects.requireNonNull(guide);
+        this.version = Objects.requireNonNull(version);
         this.seq = seq;
         this.afterPage = afterPage;
         this.question = Objects.requireNonNull(question);
@@ -68,8 +69,8 @@ public class GuidePrompt extends BaseTimeEntity {
         this.sceneNote = sceneNote;
     }
 
-    public static GuidePrompt create(ReadingGuide guide, int seq, int afterPage, String question, String purpose,
+    public static GuidePrompt create(StoryVersion version, int seq, int afterPage, String question, String purpose,
                                      String parentHint, String sceneNote) {
-        return new GuidePrompt(guide, seq, afterPage, question, purpose, parentHint, sceneNote);
+        return new GuidePrompt(version, seq, afterPage, question, purpose, parentHint, sceneNote);
     }
 }

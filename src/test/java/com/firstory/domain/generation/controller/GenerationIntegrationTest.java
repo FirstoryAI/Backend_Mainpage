@@ -107,8 +107,7 @@ class GenerationIntegrationTest extends IntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM story_pages WHERE version_id = ? AND image_status = 'DONE'",
                 Integer.class, version.get("id"))).isEqualTo(10);
         assertThat(jdbc.queryForList("""
-                SELECT p.after_page FROM guide_prompts p JOIN reading_guides g ON g.id = p.guide_id
-                WHERE g.version_id = ? ORDER BY p.seq""", Integer.class, version.get("id"))).containsExactly(4, 8);
+                SELECT after_page FROM guide_prompts WHERE version_id = ? ORDER BY seq""", Integer.class, version.get("id"))).containsExactly(4, 8);
     }
 
     @Test

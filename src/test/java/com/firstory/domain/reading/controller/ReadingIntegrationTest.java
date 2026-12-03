@@ -453,7 +453,6 @@ class ReadingIntegrationTest extends IntegrationTest {
 
     private List<Long> promptIds(long versionId) {
         return jdbc.queryForList("""
-                SELECT p.id FROM guide_prompts p JOIN reading_guides g ON g.id = p.guide_id
-                WHERE g.version_id = ? ORDER BY p.seq""", Long.class, versionId);
+                SELECT id FROM guide_prompts WHERE version_id = ? ORDER BY seq""", Long.class, versionId);
     }
 }

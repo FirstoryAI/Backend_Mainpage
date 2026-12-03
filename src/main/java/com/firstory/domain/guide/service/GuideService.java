@@ -3,9 +3,7 @@ package com.firstory.domain.guide.service;
 import com.firstory.domain.generation.entity.StoryVersion;
 import com.firstory.domain.guide.dto.GuideResponse;
 import com.firstory.domain.guide.entity.GuidePrompt;
-import com.firstory.domain.guide.entity.ReadingGuide;
 import com.firstory.domain.guide.repository.GuidePromptRepository;
-import com.firstory.domain.guide.repository.ReadingGuideRepository;
 import com.firstory.domain.story.entity.Story;
 import com.firstory.domain.story.entity.StoryStatus;
 import com.firstory.domain.story.service.StoryLoader;
@@ -31,7 +29,6 @@ public class GuideService {
     private static final Set<StoryStatus> GUIDE_STATUSES = EnumSet.of(StoryStatus.REVIEWING, StoryStatus.COMPLETED);
 
     private final StoryLoader loader;
-    private final ReadingGuideRepository guideRepository;
     private final GuidePromptRepository promptRepository;
 
     @Transactional(readOnly = true)
@@ -41,10 +38,8 @@ public class GuideService {
         if (!GUIDE_STATUSES.contains(story.getStatus()) || version == null) {
             throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
         }
-        ReadingGuide guide = guideRepository.findByVersionId(version.getId()).orElse(null);
-        List<GuidePrompt> prompts = guide == null ? List.of()
-                : promptRepository.findAllByGuideIdOrderBySeqAsc(guide.getId());
-        return GuideResponse.of(story.getId(), story.getTitle(), guide, prompts);
+        List<GuidePrompt> prompts = promptRepository.findAllByVersionId(version.getId());
+        return GuideResponse.of(story.getId(), story.getTitle(), version, prompts);
     }
 
     /**
