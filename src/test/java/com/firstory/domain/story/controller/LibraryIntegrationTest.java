@@ -338,10 +338,10 @@ class LibraryIntegrationTest extends IntegrationTest {
         long id = create(StoryStatus.COMPLETED, true);
         long versionId = currentVersionId(id);
         jdbc.update("""
-                INSERT INTO reading_sessions (story_id, version_id, last_page, started_at, completed_at, created_at, updated_at)
-                VALUES (?, ?, 10, '2026-10-01T00:00:00Z', '2026-10-01T00:10:00Z', now(), now()),
-                       (?, ?, 10, '2026-10-02T00:00:00Z', '2026-10-02T00:10:00Z', now(), now()),
-                       (?, ?, 3, '2026-10-03T00:00:00Z', NULL, now(), now())""",
+                INSERT INTO reading_sessions (story_id, version_id, last_page, completed_at, created_at, updated_at)
+                VALUES (?, ?, 10, '2026-10-01T00:10:00Z', '2026-10-01T00:00:00Z', now()),
+                       (?, ?, 10, '2026-10-02T00:10:00Z', '2026-10-02T00:00:00Z', now()),
+                       (?, ?, 3, NULL, '2026-10-03T00:00:00Z', now())""",
                 id, versionId, id, versionId, id, versionId);
 
         parent.get("/api/stories/" + id)

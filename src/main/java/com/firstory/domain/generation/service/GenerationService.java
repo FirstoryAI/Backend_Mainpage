@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Clock;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +42,6 @@ public class GenerationService {
     private final CreditService creditService;
     private final BlockedTopics blockedTopics;
     private final TransactionTemplate transactionTemplate;
-    private final Clock clock;
 
     /**
      * 생성 전 확인(CRT-06)의 "만들기". 민감 주제가 감지됐으면 분위기를 먼저 골라야 한다.
@@ -79,7 +77,7 @@ public class GenerationService {
         return transactionTemplate.execute(status -> {
             Story locked = loader.lockUnchanged(story);
             GenerationRun run = runRepository.save(GenerationRun.start(locked, prepared.runNo(), RunTrigger.INITIAL,
-                    RegenerateScope.ALL, null, List.of(), null, runId.toString(), clock.instant()));
+                    RegenerateScope.ALL, null, List.of(), null));
             locked.changeStatus(StoryStatus.REQUESTED);
             return GenerationStatusResponse.of(locked, run);
         });

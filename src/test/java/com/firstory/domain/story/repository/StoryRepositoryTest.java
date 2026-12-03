@@ -29,7 +29,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static com.firstory.support.Fixtures.*;
@@ -84,10 +83,7 @@ class StoryRepositoryTest extends RepositoryTest {
         input.writeSituation(SituationTiming.PAST, SituationCategory.OTHER, "동생이 생겼어요", "설명",
                 List.of(MomentReaction.CRIED, MomentReaction.OTHER), "방에 숨었어요", List.of(Emotion.SAD, Emotion.SCARED));
         input.writeParent(null, "걱정", "용기를 주고 싶어요", MessageDirection.PERSPECTIVE_TAKING);
-        Map<String, Object> finalContext = Map.of(
-                "parent", Map.of("concern", "걱정", "message_direction", "perspective_taking"),
-                "moment", Map.of("reactions", List.of("cried", "other")));
-        input.finishInterview("요약", "상황 정리", InterviewEndReason.SUFFICIENT, finalContext);
+        input.finishInterview("요약", "상황 정리", InterviewEndReason.SUFFICIENT);
         storyInputRepository.save(input);
         em.flush();
         em.clear();
@@ -100,7 +96,6 @@ class StoryRepositoryTest extends RepositoryTest {
         assertThat(found.getMomentCustomReaction()).isEqualTo("방에 숨었어요");
         assertThat(found.getEmotions()).containsExactly(Emotion.SAD, Emotion.SCARED);
         assertThat(found.getMessageDirection()).isEqualTo(MessageDirection.PERSPECTIVE_TAKING);
-        assertThat(found.getFinalContext()).isEqualTo(finalContext);
     }
 
     @Test

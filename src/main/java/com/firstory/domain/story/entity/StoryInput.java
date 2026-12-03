@@ -23,9 +23,7 @@ import org.hibernate.type.SqlTypes;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -117,11 +115,6 @@ public class StoryInput extends BaseTimeEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "interview_end_reason", length = 20)
     private InterviewEndReason interviewEndReason;
-
-    // 인터뷰가 끝난 뒤 AI가 확정한 context 전체. AI가 채운 parent 값의 원본
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "final_context", columnDefinition = "jsonb")
-    private Map<String, Object> finalContext;
 
     private StoryInput(Story story) {
         this.story = Objects.requireNonNull(story);
@@ -240,12 +233,10 @@ public class StoryInput extends BaseTimeEntity {
     /**
      * @param situationSummary AI가 정리한 상황. 이전 AI는 주지 않아 null일 수 있다
      */
-    public void finishInterview(String interviewSummary, String situationSummary, InterviewEndReason reason,
-                                Map<String, Object> finalContext) {
+    public void finishInterview(String interviewSummary, String situationSummary, InterviewEndReason reason) {
         this.interviewSummary = interviewSummary;
         this.situationSummary = CustomText.strip(situationSummary);
         this.interviewEndReason = Objects.requireNonNull(reason);
-        this.finalContext = finalContext == null ? null : new LinkedHashMap<>(finalContext);
     }
 
     private static <E extends Enum<E>> List<E> sorted(Class<E> type, Collection<E> values) {

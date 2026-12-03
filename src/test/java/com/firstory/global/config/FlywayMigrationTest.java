@@ -24,7 +24,7 @@ class FlywayMigrationTest extends IntegrationTest {
         assertThat(jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE version IS NOT NULL ORDER BY installed_rank",
                 String.class)).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                "17", "18", "19", "20", "21", "22", "23");
+                "17", "18", "19", "20", "21", "22", "23", "24");
         assertThat(jdbc.queryForObject("SELECT bool_and(success) FROM flyway_schema_history", Boolean.class))
                 .isTrue();
     }
@@ -34,7 +34,7 @@ class FlywayMigrationTest extends IntegrationTest {
         assertThat(columns("children")).contains("interest_codes", "custom_interests", "custom_trait")
                 .doesNotContain("interests");
         assertThat(columns("story_inputs")).contains("situation_custom_category", "moment_reactions",
-                        "moment_custom_reaction", "emotions", "parent_response", "parent_concern", "final_context")
+                        "moment_custom_reaction", "emotions", "parent_response", "parent_concern")
                 .doesNotContain("moment_reaction", "emotion");
         assertThat(columns("safety_flags")).contains("level");
     }
@@ -322,6 +322,28 @@ class FlywayMigrationTest extends IntegrationTest {
         return jdbc.queryForObject("INSERT INTO " + schema + ".guide_prompts (guide_id, seq, after_page, question, "
                 + "created_at, updated_at) VALUES (?, ?, ?, '질문', now(), now()) RETURNING id", Long.class,
                 guideId, seq, afterPage);
+    }
+
+    @Test
+    void V24_쓰지_않는_칸이_없고_시작_시각_인덱스는_created_at이다() {
+        assertThat(columns("stories")).doesNotContain("title", "regenerate_count");
+        assertThat(columns("story_inputs")).doesNotContain("final_context");
+        assertThat(columns("interview_turns")).doesNotContain("context_update", "answered_at");
+        assertThat(columns("safety_flags")).doesNotContain("occurrence_no", "user_response", "detected_at");
+        assertThat(columns("generation_runs")).doesNotContain("langsmith_trace_id", "input_tokens", "output_tokens",
+                "image_count", "started_at", "finished_at");
+        assertThat(columns("story_pages")).doesNotContain("image_prompt");
+        assertThat(columns("reading_sessions")).doesNotContain("started_at");
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM information_schema.table_constraints
+                WHERE table_name = 'safety_flags' AND constraint_type = 'UNIQUE'""", Integer.class)).isZero();
+        assertThat(jdbc.queryForList("""
+                SELECT indexdef FROM pg_indexes WHERE schemaname = 'public'
+                AND indexname IN ('ix_generation_runs_running', 'ix_reading_sessions_story') ORDER BY indexname""",
+                String.class)).containsExactly(
+                "CREATE INDEX ix_generation_runs_running ON public.generation_runs USING btree (created_at) "
+                        + "WHERE ((status)::text = 'RUNNING'::text)",
+                "CREATE INDEX ix_reading_sessions_story ON public.reading_sessions USING btree (story_id, created_at DESC)");
     }
 
     private long insertChild(String schema, long userId, boolean deleted) {

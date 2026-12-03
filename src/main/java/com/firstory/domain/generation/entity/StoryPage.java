@@ -46,9 +46,6 @@ public class StoryPage extends BaseTimeEntity {
     @Column(nullable = false, columnDefinition = "text")
     private String text;
 
-    @Column(name = "image_prompt", columnDefinition = "text")
-    private String imagePrompt;
-
     @Column(name = "image_key")
     private String imageKey;
 
@@ -83,7 +80,7 @@ public class StoryPage extends BaseTimeEntity {
         return PageSoundWord.validated(soundWord);
     }
 
-    private StoryPage(StoryVersion version, int pageNo, String text, String imagePrompt, TextPosition textPosition,
+    private StoryPage(StoryVersion version, int pageNo, String text, TextPosition textPosition,
                       List<PageTextBlock> textBlocks, PageSoundWord soundWord, String imageKey, ImageStatus imageStatus,
                       String audioKey, AudioStatus audioStatus) {
         if (pageNo < FIRST_PAGE) {
@@ -92,7 +89,6 @@ public class StoryPage extends BaseTimeEntity {
         this.version = Objects.requireNonNull(version);
         this.pageNo = pageNo;
         this.text = Objects.requireNonNull(text);
-        this.imagePrompt = imagePrompt;
         this.textPosition = Objects.requireNonNull(textPosition);
         this.textBlocks = textBlocks;
         this.soundWord = soundWord;
@@ -102,10 +98,9 @@ public class StoryPage extends BaseTimeEntity {
         this.audioStatus = audioStatus;
     }
 
-    public static StoryPage create(StoryVersion version, int pageNo, String text, String imagePrompt,
-                                   TextPosition textPosition, List<PageTextBlock> textBlocks,
+    public static StoryPage create(StoryVersion version, int pageNo, String text, TextPosition textPosition, List<PageTextBlock> textBlocks,
                                    PageSoundWord soundWord) {
-        return new StoryPage(version, pageNo, text, imagePrompt, textPosition, textBlocks, soundWord, null,
+        return new StoryPage(version, pageNo, text, textPosition, textBlocks, soundWord, null,
                 ImageStatus.PENDING, null, null);
     }
 
@@ -147,7 +142,7 @@ public class StoryPage extends BaseTimeEntity {
      * "그림만 다시" 때 바뀌지 않은 쪽은 S3 파일을 복사하지 않고 키만 공유한다.
      */
     public StoryPage copyTo(StoryVersion target) {
-        return new StoryPage(target, pageNo, text, imagePrompt, textPosition, textBlocks, soundWord, imageKey,
+        return new StoryPage(target, pageNo, text, textPosition, textBlocks, soundWord, imageKey,
                 imageStatus, audioKey, audioStatus);
     }
 }

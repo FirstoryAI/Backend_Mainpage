@@ -119,7 +119,7 @@ public class ReviewService {
             Story story = loader.findEditable(userId, storyId, REVIEWING);
             StoryInput input = loader.input(story);
             blockedTopics.requireOpen(input.getSituationCategory());   // 막기 전에 만든 동화
-            if (story.getRegenerateCount() >= maxRegenerations) {
+            if (regenerations(story) >= maxRegenerations) {
                 throw new BusinessException(ErrorCode.REGENERATION_LIMIT_REACHED);
             }
             StoryVersion current = currentVersion(story);
@@ -151,9 +151,9 @@ public class ReviewService {
             if (!base.getId().equals(prepared.baseVersionId())) {
                 throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
             }
-            locked.requestRegeneration(maxRegenerations);
+            locked.requestRegeneration(regenerations(locked), maxRegenerations);
             runRepository.save(GenerationRun.start(locked, prepared.runNo(), RunTrigger.REGENERATE, scope, base, pages,
-                    feedback, runId.toString(), clock.instant()));
+                    feedback));
             return StoryStepResponse.of(locked.getId(), locked.getStatus(), true, checked,
                     loader.input(locked).isToneRequired());
         });
@@ -317,7 +317,7 @@ public class ReviewService {
             StoryVersion base = plan.baseVersionId() == null ? null
                     : versionRepository.getReferenceById(plan.baseVersionId());
             GenerationRun run = runRepository.save(GenerationRun.start(locked, plan.runNo(), RunTrigger.RETRY,
-                    plan.scope(), base, plan.targetPages(), plan.feedback(), runId.toString(), clock.instant()));
+                    plan.scope(), base, plan.targetPages(), plan.feedback()));
             locked.retry();
             return GenerationStatusResponse.of(locked, run);
         });
@@ -326,7 +326,12 @@ public class ReviewService {
     private PreviewResponse previewOf(Story story) {
         StoryVersion version = currentVersion(story);
         return PreviewResponse.of(story, version, pageRepository.findAllByVersionIdOrderByPageNoAsc(version.getId()),
-                Math.max(0, maxRegenerations - story.getRegenerateCount()));
+                (int) Math.max(0, maxRegenerations - regenerations(story)));
+    }
+
+    // 다시 만들기 횟수 = REGENERATE 실행 수 (다시 시도 RETRY와 버전 전환은 세지 않는다)
+    private long regenerations(Story story) {
+        return runRepository.countByStoryIdAndTriggerType(story.getId(), RunTrigger.REGENERATE);
     }
 
     private static StoryVersion currentVersion(Story story) {

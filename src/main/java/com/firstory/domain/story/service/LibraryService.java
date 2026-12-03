@@ -105,8 +105,8 @@ public class LibraryService {
         Story story = storyRepository.findDetail(storyId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.STORY_NOT_FOUND));
         StoryInput input = storyInputRepository.findById(story.getId()).orElse(null);
-        Instant lastReadAt = readingSessionRepository.findTopByStoryIdOrderByStartedAtDesc(story.getId())
-                .map(ReadingSession::getStartedAt).orElse(null);
+        Instant lastReadAt = readingSessionRepository.findTopByStoryIdOrderByCreatedAtDescIdDesc(story.getId())
+                .map(ReadingSession::getCreatedAt).orElse(null);
         StoryVersion version = story.getCurrentVersion();
         boolean hasVersion = version != null;
         return new StoryDetailResponse(story.getId(), hasVersion ? story.getTitle() : null, story.getStatus(),

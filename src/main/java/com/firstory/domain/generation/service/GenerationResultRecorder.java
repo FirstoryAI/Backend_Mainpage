@@ -25,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -72,12 +71,11 @@ public class GenerationResultRecorder {
     private final SafetyFlagRepository safetyFlagRepository;
     private final BlockedTopics blockedTopics;
     private final CreditService creditService;
-    private final Clock clock;
     private final int pageCount;
 
     public GenerationResultRecorder(GenerationRunRepository runRepository, StoryVersionRepository versionRepository,
                                     StoryPageRepository pageRepository, GuidePromptRepository promptRepository, SafetyFlagRepository safetyFlagRepository,
-                                    BlockedTopics blockedTopics, CreditService creditService, Clock clock,
+                                    BlockedTopics blockedTopics, CreditService creditService,
                                     FirstoryProperties properties) {
         this.runRepository = runRepository;
         this.versionRepository = versionRepository;
@@ -86,7 +84,6 @@ public class GenerationResultRecorder {
         this.safetyFlagRepository = safetyFlagRepository;
         this.blockedTopics = blockedTopics;
         this.creditService = creditService;
-        this.clock = clock;
         this.pageCount = properties.story().pageCount();
     }
 
@@ -136,8 +133,7 @@ public class GenerationResultRecorder {
         savePages(version, run.getBaseVersion(), result.pages());
         savePrompts(version, guide);
 
-        AiGenerationResult.Cost cost = result.cost();
-        run.succeed(cost.inputTokens(), cost.outputTokens(), cost.imageCount(), clock.instant());
+        run.succeed();
         story.advanceGenerationTo(StoryStatus.REVIEWING);
         story.showVersion(version);
         return Outcome.SUCCEEDED;
@@ -152,12 +148,10 @@ public class GenerationResultRecorder {
     }
 
     private void recordUnsafeOutput(Story story, SafetyResult safety) {
-        // 순번은 같은 level의 모든 기록(부모 입력 포함)에 이어서 센다 (UNIQUE story, level, occurrence_no)
-        int occurrenceNo = (int) safetyFlagRepository.countByStoryIdAndLevel(story.getId(), safety.level()) + 1;
         String category = safety.category() == null || safety.category().isBlank() ? UNKNOWN_CATEGORY
                 : safety.category();
         safetyFlagRepository.save(SafetyFlag.record(story, SafetySource.OUTPUT, safety.level(), null, category,
-                safety.reason(), occurrenceNo, clock.instant()));
+                safety.reason()));
     }
 
     private void savePages(StoryVersion version, StoryVersion baseVersion, List<AiGenerationResult.Page> pages) {
@@ -165,7 +159,7 @@ public class GenerationResultRecorder {
                 : pageRepository.findAllByVersionIdOrderByPageNoAsc(baseVersion.getId()).stream()
                         .collect(Collectors.toMap(StoryPage::getPageNo, Function.identity()));
         pages.stream().sorted(Comparator.comparingInt(AiGenerationResult.Page::pageNo)).forEach(page -> {
-            StoryPage storyPage = StoryPage.create(version, page.pageNo(), page.text(), page.imagePrompt(),
+            StoryPage storyPage = StoryPage.create(version, page.pageNo(), page.text(),
                     page.textPosition(), page.textBlocks(), soundWord(page, basePages.get(page.pageNo())));
             if (page.imageDone()) {
                 storyPage.imageDone(page.imagePath());
@@ -237,7 +231,7 @@ public class GenerationResultRecorder {
     }
 
     private Outcome fail(GenerationRun run, String errorCode) {
-        run.fail(errorCode, clock.instant());
+        run.fail(errorCode);
         run.getStory().changeStatus(StoryStatus.FAILED);
         return Outcome.FAILED;
     }

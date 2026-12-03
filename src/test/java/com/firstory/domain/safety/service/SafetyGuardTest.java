@@ -32,8 +32,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionOperations;
 
-import java.time.Clock;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -42,7 +40,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.firstory.support.Fixtures.NOW;
 import static com.firstory.support.Fixtures.story;
 import static com.firstory.support.Fixtures.user;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -182,10 +179,8 @@ class SafetyGuardTest {
         assertThat(story.getStatus()).isEqualTo(StoryStatus.DRAFT);
         SafetyFlag flag = savedFlag();
         assertThat(flag.getLevel()).isEqualTo(SafetyLevel.REVISE);
-        assertThat(flag.getOccurrenceNo()).isOne();
         assertThat(flag.getSource()).isEqualTo(SafetySource.FORM);
         assertThat(flag.getCategory()).isEqualTo("harmful_discipline");
-        assertThat(flag.getDetectedAt()).isEqualTo(NOW);
     }
 
     @ParameterizedTest
@@ -202,14 +197,13 @@ class SafetyGuardTest {
         assertThat(outcome.action()).isEqualTo(SafetyAction.BLOCK);
         assertThat(outcome.helpKind()).isEqualTo(HelpKind.PARENTING);
         assertThat(story.getStatus()).isEqualTo(StoryStatus.BLOCKED);
-        assertThat(savedFlag().getOccurrenceNo()).isEqualTo(2);
+        assertThat(savedFlag().getLevel()).isEqualTo(SafetyLevel.REVISE);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 5})
     void CRISIS는_REVISE_횟수와_상관없이_차단하고_아이_안전(int reviseCount) {
         reviseCountBefore(reviseCount);
-        when(flags.countByStoryIdAndLevel(any(), eq(SafetyLevel.CRISIS))).thenReturn(0L);
         ai.next = new SafetyResult(SafetyLevel.CRISIS, "abuse_neglect", "아이의 안전이 걱정돼요");
 
         SafetyOutcome outcome = check("때렸어요");
@@ -219,7 +213,6 @@ class SafetyGuardTest {
         assertThat(story.getStatus()).isEqualTo(StoryStatus.BLOCKED);
         SafetyFlag flag = savedFlag();
         assertThat(flag.getLevel()).isEqualTo(SafetyLevel.CRISIS);
-        assertThat(flag.getOccurrenceNo()).isOne();
     }
 
     @Test
@@ -255,9 +248,8 @@ class SafetyGuardTest {
     }
 
     @Test
-    void 결과_위기_신호는_REVISE_횟수에_넣지_않고_순번은_이어서_센다() {
-        // 부모 REVISE 0번, 결과(OUTPUT) REVISE 1번
-        when(flags.countByStoryIdAndLevel(any(), eq(SafetyLevel.REVISE))).thenReturn(1L);
+    void 결과_위기_신호는_REVISE_횟수에_넣지_않는다() {
+        // 부모 REVISE 0번 (결과 OUTPUT REVISE는 세지 않는다)
         when(flags.countByStoryIdAndLevelAndSourceNot(any(), eq(SafetyLevel.REVISE), eq(SafetySource.OUTPUT)))
                 .thenReturn(0L);
         ai.next = revise();
@@ -265,7 +257,7 @@ class SafetyGuardTest {
         SafetyOutcome outcome = check("혼내 주고 싶어요");
 
         assertThat(outcome.action()).isEqualTo(SafetyAction.ASK_REVISE);
-        assertThat(savedFlag().getOccurrenceNo()).isEqualTo(2);
+        assertThat(savedFlag().getSource()).isEqualTo(SafetySource.FORM);
     }
 
     @Test
@@ -304,7 +296,7 @@ class SafetyGuardTest {
         SafetyPolicy policy = new SafetyPolicy(new FirstoryProperties(null,
                 new FirstoryProperties.Policy(3, REVISE_LIMIT), null, null, null, null, null, null, null, null));
         return new SafetyGuard(ai, policy, BlockedTopics.of(blockedTopics), flags, stories, inputs,
-                TransactionOperations.withoutTransaction(), Clock.fixed(NOW, ZoneOffset.UTC));
+                TransactionOperations.withoutTransaction());
     }
 
     private SafetyOutcome check(String... texts) {
@@ -312,7 +304,6 @@ class SafetyGuardTest {
     }
 
     private void reviseCountBefore(int count) {
-        when(flags.countByStoryIdAndLevel(any(), eq(SafetyLevel.REVISE))).thenReturn((long) count);
         when(flags.countByStoryIdAndLevelAndSourceNot(any(), eq(SafetyLevel.REVISE), eq(SafetySource.OUTPUT)))
                 .thenReturn((long) count);
     }

@@ -91,19 +91,14 @@ class GenerationIntegrationTest extends IntegrationTest {
         assertThat(run.get("status")).isEqualTo("SUCCEEDED");
         assertThat(run.get("trigger_type")).isEqualTo("INITIAL");
         assertThat(run.get("scope")).isEqualTo("ALL");
-        assertThat(run.get("input_tokens")).isEqualTo(FakeAiClient.INPUT_TOKENS);
-        assertThat(run.get("output_tokens")).isEqualTo(FakeAiClient.OUTPUT_TOKENS);
-        assertThat(run.get("image_count")).isEqualTo(14);   // 쪽 10 + 시트 + 표지 3 (정사각형·앞·뒤)
-        assertThat(run.get("langsmith_trace_id")).isNotNull();
-        assertThat(run.get("finished_at")).isNotNull();
         Map<String, Object> version = jdbc.queryForMap("SELECT * FROM story_versions WHERE story_id = ?", id);
         assertThat(version.get("version_no")).isEqualTo(1);
         assertThat(version.get("parent_version_id")).isNull();
         assertThat(version.get("title")).isEqualTo(FakeAiClient.SAMPLE.title(0));
         assertThat(version.get("checkpoint_id")).isEqualTo("fake-cp-1");
         assertThat(currentVersionId(id)).isEqualTo(((Number) version.get("id")).longValue());
-        assertThat(jdbc.queryForObject("SELECT title FROM stories WHERE id = ?", String.class, id))
-                .isEqualTo(FakeAiClient.SAMPLE.title(0));
+        // 동화 제목은 현재 버전에서 읽는다 (stories.title 없음)
+        parent.get(storyUrl(id)).andExpect(jsonPath("$.title").value(FakeAiClient.SAMPLE.title(0)));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM story_pages WHERE version_id = ? AND image_status = 'DONE'",
                 Integer.class, version.get("id"))).isEqualTo(10);
         assertThat(jdbc.queryForList("""
@@ -518,7 +513,9 @@ class GenerationIntegrationTest extends IntegrationTest {
         showVersion(id, v1).andExpect(status().isOk())
                 .andExpect(jsonPath("$.version.versionNo").value(1));
         // 다시 만들기는 1회지만(firstory.policy.max-regenerations), 횟수를 늘렸을 때의 버전 나무를 보려고 되돌린다
-        jdbc.update("UPDATE stories SET regenerate_count = 0 WHERE id = ?", id);
+        // 횟수는 REGENERATE 실행 수라 앞의 실행을 RETRY로 바꿔 둔다
+        jdbc.update("UPDATE generation_runs SET trigger_type = 'RETRY' WHERE story_id = ? AND trigger_type = 'REGENERATE'",
+                id);
         regenerate(id, """
                 {"scope": "IMAGES", "pages": [2]}""").andExpect(status().isAccepted());
         pollTimes(POLLS_TO_REVIEW_IMAGES);
@@ -719,7 +716,7 @@ class GenerationIntegrationTest extends IntegrationTest {
         assertThat(storyStatus(id)).isEqualTo("FAILED");
         generation(id).andExpect(jsonPath("$.error").value("OUTPUT_UNSAFE"));
         assertThat(versionCount(id)).isZero();
-        Map<String, Object> flag = jdbc.queryForMap("SELECT source, level, occurrence_no FROM safety_flags WHERE story_id = ?", id);
+        Map<String, Object> flag = jdbc.queryForMap("SELECT source, level FROM safety_flags WHERE story_id = ?", id);
         assertThat(flag.get("source")).isEqualTo("OUTPUT");
         assertThat(flag.get("level")).isEqualTo("REVISE");
 
@@ -740,8 +737,8 @@ class GenerationIntegrationTest extends IntegrationTest {
                 {"scope": "TEXT", "feedback": "[[REVISE]]"}""")
                 .andExpect(jsonPath("$.safety.action").value("ASK_REVISE"))
                 .andExpect(jsonPath("$.status").value("REVIEWING"));
-        assertThat(jdbc.queryForList("SELECT occurrence_no FROM safety_flags WHERE story_id = ? ORDER BY id",
-                Integer.class, id)).containsExactly(1, 2);
+        assertThat(jdbc.queryForList("SELECT source FROM safety_flags WHERE story_id = ? ORDER BY id",
+                String.class, id)).containsExactly("OUTPUT", "REGEN_FEEDBACK");
     }
 
     @Test
@@ -953,7 +950,9 @@ class GenerationIntegrationTest extends IntegrationTest {
     }
 
     private int regenerateCount(long id) {
-        return jdbc.queryForObject("SELECT regenerate_count FROM stories WHERE id = ?", Integer.class, id);
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM generation_runs WHERE story_id = ? AND trigger_type = 'REGENERATE'",
+                Integer.class, id);
     }
 
     private int versionCount(long id) {

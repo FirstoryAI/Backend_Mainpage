@@ -61,13 +61,6 @@ public class Story extends BaseTimeEntity {
     @JoinColumn(name = "current_version_id")
     private StoryVersion currentVersion;
 
-    // 현재 버전 제목 복사본 (서재 목록용)
-    @Column(length = 100)
-    private String title;
-
-    @Column(name = "regenerate_count", nullable = false)
-    private int regenerateCount;
-
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
@@ -107,22 +100,31 @@ public class Story extends BaseTimeEntity {
             throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
         }
         this.currentVersion = version;
-        this.title = version.getTitle();
+    }
+
+    /**
+     * 지금 보여 주는 버전의 제목. 버전이 없으면 null (새 ERD에서 stories.title을 지움, V24).
+     * 목록에서 쓸 때는 currentVersion을 함께 읽는다 (StoryRepository.findLibrary 페치 조인).
+     */
+    public String getTitle() {
+        return currentVersion == null ? null : currentVersion.getTitle();
     }
 
     /**
      * 다시 만들기. 확인 중(REVIEWING)일 때만 가능하고 횟수 한도를 넘을 수 없다.
+     * 횟수는 저장하지 않고 이 동화의 REGENERATE 실행 수로 센다(호출한 쪽이 실행을 함께 저장한다).
      * 실패 후 다시 시도는 retry()를 쓴다.
+     *
+     * @param usedRegenerations 지금까지의 다시 만들기 횟수 (GenerationRunRepository.countByStoryIdAndTriggerType)
      */
-    public void requestRegeneration(int maxRegenerations) {
+    public void requestRegeneration(long usedRegenerations, int maxRegenerations) {
         if (status != StoryStatus.REVIEWING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION);
         }
-        if (regenerateCount >= maxRegenerations) {
+        if (usedRegenerations >= maxRegenerations) {
             throw new BusinessException(ErrorCode.REGENERATION_LIMIT_REACHED);
         }
         changeStatus(StoryStatus.REQUESTED);
-        regenerateCount++;
     }
 
     /**

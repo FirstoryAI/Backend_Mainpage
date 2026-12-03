@@ -75,7 +75,7 @@ public class ReadingService {
     public ReadingSessionResponse start(Long userId, Long storyId) {
         Story story = GuideService.completedStory(loader, userId, storyId);
         return ReadingSessionResponse.of(sessionRepository.save(
-                ReadingSession.start(story, story.getCurrentVersion(), clock.instant())));
+                ReadingSession.start(story, story.getCurrentVersion())));
     }
 
     /**
@@ -84,7 +84,7 @@ public class ReadingService {
     @Transactional(readOnly = true)
     public Optional<ReadingSessionResponse> resume(Long userId, Long storyId) {
         Story story = GuideService.completedStory(loader, userId, storyId);
-        return sessionRepository.findTopByStoryIdAndCompletedAtIsNullOrderByStartedAtDesc(story.getId())
+        return sessionRepository.findTopByStoryIdAndCompletedAtIsNullOrderByCreatedAtDescIdDesc(story.getId())
                 .map(ReadingSessionResponse::of);
     }
 

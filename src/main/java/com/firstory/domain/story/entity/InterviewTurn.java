@@ -14,12 +14,7 @@ import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 
 @Getter
@@ -49,13 +44,6 @@ public class InterviewTurn extends BaseTimeEntity {
     @Column(columnDefinition = "text")
     private String answer;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "context_update", columnDefinition = "jsonb")
-    private Map<String, Object> contextUpdate;
-
-    @Column(name = "answered_at")
-    private Instant answeredAt;
-
     private InterviewTurn(Story story, int turnNo, String question) {
         if (turnNo < 1 || turnNo > MAX_TURNS) {
             throw new IllegalArgumentException("인터뷰 차례는 1~" + MAX_TURNS + " 사이여야 해요: " + turnNo);
@@ -69,13 +57,11 @@ public class InterviewTurn extends BaseTimeEntity {
         return new InterviewTurn(story, turnNo, question);
     }
 
-    public void answer(String text, Instant now) {
+    /**
+     * 답한 시각은 updated_at (새 ERD에서 answered_at을 지움, V24).
+     */
+    public void answer(String text) {
         this.answer = Objects.requireNonNull(text);
-        this.answeredAt = now;
-    }
-
-    public void updateContext(Map<String, Object> contextUpdate) {
-        this.contextUpdate = contextUpdate == null ? null : new LinkedHashMap<>(contextUpdate);
     }
 
     public boolean isAnswered() {

@@ -82,7 +82,7 @@ public class GenerationPoller {
     private void poll(Long runId) {
         RunRef run = transactionTemplate.execute(status -> runRepository.findById(runId)
                 .filter(GenerationRun::isRunning)
-                .map(found -> new RunRef(found.getStory().getThreadId(), found.getStartedAt()))
+                .map(found -> new RunRef(found.getStory().getThreadId(), found.getCreatedAt()))
                 .orElse(null));
         if (run == null) {
             return;
@@ -146,7 +146,7 @@ public class GenerationPoller {
         Boolean failed = transactionTemplate.execute(status -> runRepository.findByIdForUpdate(runId)
                 .filter(GenerationRun::isRunning)
                 .map(run -> {
-                    run.fail(errorCode, clock.instant());
+                    run.fail(errorCode);
                     run.getStory().changeStatus(StoryStatus.FAILED);
                     return true;
                 })
@@ -158,6 +158,7 @@ public class GenerationPoller {
         notificationService.notify(runId, NotificationType.STORY_FAILED);
     }
 
+    // startedAt = 실행의 created_at
     private record RunRef(String threadId, Instant startedAt) {
     }
 }

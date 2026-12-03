@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import static com.firstory.support.Fixtures.NOW;
 import static com.firstory.support.Fixtures.story;
 import static com.firstory.support.Fixtures.user;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,10 +56,10 @@ class SafetyFlagCountIntegrationTest extends IntegrationTest {
     void CRISIS는_REVISE_횟수와_따로_센다() {
         assertThat(detect(SafetyLevel.CRISIS)).isEqualTo(SafetyAction.BLOCK);
 
-        // CRISIS가 있어도 REVISE는 1번째다. 순번도 단계별이라 둘 다 1번
+        // CRISIS가 있어도 REVISE는 1번째다. 횟수도 단계별이라 둘 다 1번
         assertThat(detect(SafetyLevel.REVISE)).isEqualTo(SafetyAction.ASK_REVISE);
-        assertThat(safetyFlagRepository.countByStoryIdAndLevel(story.getId(), SafetyLevel.REVISE)).isOne();
-        assertThat(safetyFlagRepository.countByStoryIdAndLevel(story.getId(), SafetyLevel.CRISIS)).isOne();
+        assertThat(count(SafetyLevel.REVISE)).isOne();
+        assertThat(count(SafetyLevel.CRISIS)).isOne();
     }
 
     @Test
@@ -74,11 +73,13 @@ class SafetyFlagCountIntegrationTest extends IntegrationTest {
     // TASK-05의 흐름을 흉내 낸다: 이번 것을 기록하고, REVISE 횟수(이번 포함)로 판단한다
     private SafetyAction detect(SafetyLevel level) {
         return tx.execute(status -> {
-            int occurrenceNo = (int) safetyFlagRepository.countByStoryIdAndLevel(story.getId(), level) + 1;
             safetyFlagRepository.save(SafetyFlag.record(storyRepository.getReferenceById(story.getId()),
-                    SafetySource.FORM, level, null, "test", null, occurrenceNo, NOW));
-            int reviseCount = (int) safetyFlagRepository.countByStoryIdAndLevel(story.getId(), SafetyLevel.REVISE);
-            return safetyPolicy.decide(level, reviseCount);
+                    SafetySource.FORM, level, null, "test", null));
+            return safetyPolicy.decide(level, (int) count(SafetyLevel.REVISE));
         });
+    }
+
+    private long count(SafetyLevel level) {
+        return safetyFlagRepository.countByStoryIdAndLevelAndSourceNot(story.getId(), level, SafetySource.OUTPUT);
     }
 }
