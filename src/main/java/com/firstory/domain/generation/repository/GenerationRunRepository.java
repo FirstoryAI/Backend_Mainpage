@@ -15,8 +15,6 @@ public interface GenerationRunRepository extends JpaRepository<GenerationRun, Lo
 
     Optional<GenerationRun> findTopByStoryIdOrderByRunNoDesc(Long storyId);
 
-    List<GenerationRun> findAllByStoryIdOrderByRunNoAsc(Long storyId);
-
     /**
      * 다시 만들기 횟수 = 이 동화의 REGENERATE 실행 수 (새 ERD에서 stories.regenerate_count를 지움, V24).
      * 다시 만들기를 받아들일 때 실행을 함께 저장하므로 예전 regenerate_count와 같다.
