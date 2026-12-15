@@ -47,7 +47,7 @@ docker compose up -d                                                        # .e
 
 ### 프론트 전달 문서 (`docs/frontend/`)
 
-프론트 담당자가 이 문서만 보고 화면을 붙인다. README(시작하기), auth, screens(화면별 API), errors, fake-ai, firstory.http, status. API·오류 코드·가짜 AI 동작을 바꾸면 해당 문서도 고친다. `errors.md`의 표는 `FrontendErrorsDocTest`가 `ErrorCode`(이름, HTTP 상태, 메시지)와 비교하므로 코드를 추가하면 문서에 행을 넣어야 빌드가 통과한다.
+프론트 담당자가 이 문서만 보고 화면을 붙인다. README(주소·연결), auth, screens(화면별 API), errors, fake-ai, firstory.http. API·오류 코드·가짜 AI 동작을 바꾸면 해당 문서도 고친다. `errors.md`의 표는 `FrontendErrorsDocTest`가 `ErrorCode`(이름, HTTP 상태, 메시지)와 비교하므로 코드를 추가하면 문서에 행을 넣어야 빌드가 통과한다.
 
 ### Swagger (local, dev 프로필 전용)
 
@@ -248,7 +248,7 @@ com.firstory
 ## 인증 규칙
 
 - 로그인은 이메일 + 비밀번호. 서버 세션(Spring Session JDBC, PostgreSQL)으로 유지한다. **JWT를 쓰지 않는다.**
-- 비밀번호 규칙(기획 확정)은 `PasswordPolicy` 하나로 검사한다: 8~20자, 영문·숫자·특수문자 각각 1개 이상, 특수문자는 `!@#$%^&*()_+-=[]{}:;,.?/\`만, 한글·공백 불가. 규칙을 바꾸면 `INVALID_PASSWORD_FORMAT` 메시지, 요청 DTO의 `@Schema` 설명, `docs/frontend`(auth, errors, status)를 함께 고친다.
+- 비밀번호 규칙(기획 확정)은 `PasswordPolicy` 하나로 검사한다: 8~20자, 영문·숫자·특수문자 각각 1개 이상, 특수문자는 `!@#$%^&*()_+-=[]{}:;,.?/\`만, 한글·공백 불가. 규칙을 바꾸면 `INVALID_PASSWORD_FORMAT` 메시지, 요청 DTO의 `@Schema` 설명, `docs/frontend`(auth, errors)를 함께 고친다.
 - 세션 유휴 만료 30분, 세션 쿠키 `FSESSION`. 로그인 상태 유지(remember-me)는 persistent token 방식으로 90일, 쿠키 `FREMEMBER`, 기본값 꺼짐.
 - 쿠키는 모두 HttpOnly(CSRF 쿠키 제외), SameSite=Lax, Secure는 `COOKIE_SECURE`.
 - CSRF는 켠다(SPA 방식). 프론트는 앱을 열 때와 로그아웃한 뒤 `GET /api/auth/csrf`를 불러 `XSRF-TOKEN` 쿠키를 받고, 상태를 바꾸는 요청에 `X-XSRF-TOKEN` 헤더로 돌려보낸다. 로그인, 가입도 검사한다.
