@@ -15,7 +15,6 @@ import java.util.regex.Pattern;
  */
 public final class BirthYmPolicy {
 
-    // TODO(PM): 대상 연령 범위 확정. 지금은 0~144개월
     public static final int MAX_AGE_MONTHS = 144;
     private static final Pattern FORMAT = Pattern.compile("^\\d{4}-\\d{2}$");
 

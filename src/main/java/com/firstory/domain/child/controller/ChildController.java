@@ -28,9 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Clock;
 import java.util.List;
 
-/**
- * 저장된 아이 프로필 (MY-01). {id}는 숫자만 받아서 /options와 겹치지 않는다.
- */
 @Tag(name = "아이 프로필", description = "저장된 아이 프로필. 로그인 필요. 다른 회원의 아이는 404")
 @ApiErrorCodes(ErrorCode.UNAUTHORIZED)
 @RestController
